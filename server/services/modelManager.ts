@@ -1,0 +1,235 @@
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import type { ModelStatus } from '../../shared/types.js';
+
+const MIN_MODEL_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB sanity threshold
+const FALLBACK_ESTIMATED_SIZE = 30 * 1024 * 1024; // ~30 MB when content-length missing
+const CONNECT_TIMEOUT_MS = 30_000;
+const STALL_TIMEOUT_MS = 30_000;
+
+export type ModelProgressCallback = (progress: number, message: string) => void;
+
+interface DownloadState {
+  downloading: boolean;
+  progress: number;
+  error?: string;
+  promise: Promise<string> | null;
+  listeners: Set<ModelProgressCallback>;
+}
+
+const state: DownloadState = {
+  downloading: false,
+  progress: 0,
+  error: undefined,
+  promise: null,
+  listeners: new Set(),
+};
+
+export function getModelPath(): string {
+  if (process.env.TRANSNETV2_MODEL_PATH) {
+    return path.resolve(process.env.TRANSNETV2_MODEL_PATH);
+  }
+  return path.resolve(process.cwd(), 'data', 'models', 'transnetv2.onnx');
+}
+
+export function getModelDownloadUrls(): string[] {
+  const primaryBase = (process.env.HF_ENDPOINT || 'https://huggingface.co').replace(/\/+$/, '');
+  const primary = `${primaryBase}/elya5/transnetv2/resolve/main/transnetv2.onnx`;
+  const fallback = 'https://hf-mirror.com/elya5/transnetv2/resolve/main/transnetv2.onnx';
+  return primary === fallback ? [primary] : [primary, fallback];
+}
+
+export function getModelStatus(): ModelStatus {
+  const modelPath = getModelPath();
+  let ready = false;
+  let sizeBytes: number | undefined;
+
+  try {
+    const stat = fs.statSync(modelPath);
+    if (stat.isFile()) {
+      sizeBytes = stat.size;
+      ready = stat.size > MIN_MODEL_SIZE_BYTES;
+    }
+  } catch {
+    ready = false;
+  }
+
+  return {
+    ready,
+    path: modelPath,
+    sizeBytes,
+    downloading: state.downloading,
+    progress: state.downloading ? state.progress : ready ? 100 : undefined,
+    error: state.error,
+  };
+}
+
+function notifyProgress(progress: number, message: string): void {
+  state.progress = Math.max(0, Math.min(100, Math.round(progress)));
+  for (const listener of state.listeners) {
+    try {
+      listener(state.progress, message);
+    } catch {
+      // Ignore listener errors
+    }
+  }
+}
+
+async function downloadFromUrl(url: string, tmpPath: string, label: string): Promise<void> {
+  const controller = new AbortController();
+  let connectTimer: NodeJS.Timeout | null = setTimeout(() => {
+    controller.abort(new Error(`Connection timed out after ${CONNECT_TIMEOUT_MS / 1000}s`));
+  }, CONNECT_TIMEOUT_MS);
+
+  let stallTimer: NodeJS.Timeout | null = null;
+  const resetStallTimer = () => {
+    if (stallTimer) clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      controller.abort(new Error(`Download stalled for ${STALL_TIMEOUT_MS / 1000}s`));
+    }, STALL_TIMEOUT_MS);
+  };
+
+  try {
+    notifyProgress(0, `Downloading TransNetV2 model from ${label}...`);
+    const response = await fetch(url, {
+      redirect: 'follow',
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'CutScope/0.1 (TransNetV2 ONNX Downloader)',
+      },
+    });
+
+    if (connectTimer) {
+      clearTimeout(connectTimer);
+      connectTimer = null;
+    }
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} ${response.statusText}`);
+    }
+
+    if (!response.body) {
+      throw new Error('Response body is empty');
+    }
+
+    const contentLengthHeader = response.headers.get('content-length');
+    const totalBytes = contentLengthHeader ? Number(contentLengthHeader) : 0;
+    let downloadedBytes = 0;
+    let lastReportedPct = -1;
+
+    const webStream = response.body as unknown as WebReadableStream<Uint8Array>;
+    const nodeReadable = Readable.fromWeb(webStream);
+
+    resetStallTimer();
+    nodeReadable.on('data', (chunk: Buffer) => {
+      resetStallTimer();
+      downloadedBytes += chunk.length;
+      const pct =
+        totalBytes > 0
+          ? Math.min(99, Math.round((downloadedBytes / totalBytes) * 100))
+          : Math.min(95, Math.round((downloadedBytes / FALLBACK_ESTIMATED_SIZE) * 100));
+
+      if (pct !== lastReportedPct) {
+        lastReportedPct = pct;
+        const mb = (downloadedBytes / (1024 * 1024)).toFixed(1);
+        const totalMb = totalBytes > 0 ? ` / ${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : ' MB';
+        notifyProgress(pct, `Downloading TransNetV2 model (${mb}${totalMb})...`);
+      }
+    });
+
+    const writeStream = fs.createWriteStream(tmpPath);
+    await pipeline(nodeReadable, writeStream);
+
+    if (stallTimer) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    }
+
+    const stat = await fsp.stat(tmpPath);
+    if (stat.size <= MIN_MODEL_SIZE_BYTES) {
+      throw new Error(
+        `Downloaded model file is too small (${stat.size} bytes, expected > ${MIN_MODEL_SIZE_BYTES} bytes)`,
+      );
+    }
+  } catch (err) {
+    if (connectTimer) clearTimeout(connectTimer);
+    if (stallTimer) clearTimeout(stallTimer);
+    await fsp.rm(tmpPath, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+export async function ensureModel(onProgress?: ModelProgressCallback): Promise<string> {
+  const status = getModelStatus();
+  if (status.ready) {
+    onProgress?.(100, 'TransNetV2 model ready');
+    return status.path;
+  }
+
+  if (onProgress) {
+    state.listeners.add(onProgress);
+  }
+
+  if (state.promise) {
+    try {
+      return await state.promise;
+    } finally {
+      if (onProgress) state.listeners.delete(onProgress);
+    }
+  }
+
+  const modelPath = getModelPath();
+  const tmpPath = `${modelPath}.tmp`;
+  state.downloading = true;
+  state.progress = 0;
+  state.error = undefined;
+
+  state.promise = (async () => {
+    await fsp.mkdir(path.dirname(modelPath), { recursive: true });
+    const urls = getModelDownloadUrls();
+    const errors: string[] = [];
+
+    for (let i = 0; i < urls.length; i += 1) {
+      const url = urls[i];
+      const host = new URL(url).host;
+      try {
+        await downloadFromUrl(url, tmpPath, host);
+        await fsp.rename(tmpPath, modelPath);
+        state.error = undefined;
+        notifyProgress(100, 'TransNetV2 model downloaded and verified');
+        return modelPath;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        errors.push(`${host}: ${msg}`);
+        if (i < urls.length - 1) {
+          notifyProgress(0, `Primary mirror failed (${msg}), switching to fallback mirror...`);
+        }
+      }
+    }
+
+    const finalError = `Failed to download transnetv2.onnx: ${errors.join(' | ')}`;
+    state.error = finalError;
+    throw new Error(finalError);
+  })();
+
+  try {
+    return await state.promise;
+  } finally {
+    state.downloading = false;
+    state.promise = null;
+    if (onProgress) state.listeners.delete(onProgress);
+  }
+}
+
+export async function downloadModel(onProgress?: ModelProgressCallback): Promise<ModelStatus> {
+  try {
+    await ensureModel(onProgress);
+  } catch {
+    // Error is recorded on state.error and surfaced in getModelStatus()
+  }
+  return getModelStatus();
+}
