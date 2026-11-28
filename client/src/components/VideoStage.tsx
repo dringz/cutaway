@@ -1,10 +1,13 @@
-import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  GripHorizontal,
   Pause,
+  PictureInPicture2,
   Play,
   Repeat,
   Scissors,
@@ -12,103 +15,703 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import type { AnalysisDetail, ShotSegment } from '@shared/types';
 import { formatDuration, formatTimecode } from '@shared/analytics';
-import { getSpriteFrameResponsiveStyle } from '../lib/sprite';
+import { executeCommand } from '@/commands/definitions';
+import { formatShortcut } from '@/commands/formatShortcut';
+import { getCoverUrl, getFrameUrl, getVideoUrl } from '@/lib/api';
+import { getSpriteFrameResponsiveStyle } from '@/lib/sprite';
+import { cn } from '@/lib/utils';
+import { useAnalysisStore } from '@/state/analysisStore';
+import { findShotAtTime, usePlaybackStore } from '@/state/playbackStore';
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Slider } from '@/components/ui/slider';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+
+const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
+const MINI_WIDTH = 260;
+const MINI_ESTIMATED_HEIGHT = 184;
+const HUD_AUTO_HIDE_MS = 2000;
 
 export interface VideoStageProps {
-  analysis: AnalysisDetail;
-  shots: ShotSegment[];
-  activeShot: ShotSegment | null;
-  currentTime: number;
-  isPlaying: boolean;
-  playbackRate: number;
-  loopActiveShot: boolean;
-  videoRef: React.RefObject<HTMLVideoElement | null>;
-  onTimeUpdate: (time: number) => void;
-  onPlayStateChange: (playing: boolean) => void;
-  onPlaybackRateChange: (rate: number) => void;
-  onToggleLoopShot: () => void;
-  onStepCut: (direction: -1 | 1) => void;
-  onStepFrame: (deltaFrames: number) => void;
-  onToggleCutAtCurrentFrame: () => void;
-  onSeek: (timeSec: number) => void;
+  floatingMini?: boolean;
 }
 
-const PLAYBACK_RATES = [0.5, 1, 1.5, 2] as const;
+function isFrameNearExistingCut(shots: ShotSegment[], currentFrame: number): boolean {
+  if (currentFrame <= 0) return false;
+  for (let i = 1; i < shots.length; i += 1) {
+    if (Math.abs(shots[i].startFrame - currentFrame) <= 2) {
+      return true;
+    }
+  }
+  return false;
+}
 
-export function VideoStage({
+/**
+ * Isolated bottom HUD subscribing to `currentTime` so the parent `<VideoStage>`
+ * and `<video>` element do not re-render every animation frame.
+ */
+function VideoHud({
   analysis,
   shots,
-  activeShot,
-  currentTime,
-  isPlaying,
-  playbackRate,
-  loopActiveShot,
-  videoRef,
-  onTimeUpdate,
-  onPlayStateChange,
-  onPlaybackRateChange,
-  onToggleLoopShot,
-  onStepCut,
-  onStepFrame,
-  onToggleCutAtCurrentFrame,
-  onSeek,
-}: VideoStageProps): React.JSX.Element {
-  const [isMuted, setIsMuted] = useState(false);
-  const [volume, setVolume] = useState(1);
-  const [videoError, setVideoError] = useState<string | null>(null);
-  const [isScrubbingBar, setIsScrubbingBar] = useState(false);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  visible,
+  onHudHoverChange,
+}: {
+  analysis: AnalysisDetail;
+  shots: ShotSegment[];
+  visible: boolean;
+  onHudHoverChange: (hovered: boolean) => void;
+}): React.JSX.Element {
+  const { t } = useTranslation(['player', 'common']);
+  const currentTime = usePlaybackStore((s) => s.currentTime);
+  const timecodeMode = usePlaybackStore((s) => s.timecodeMode);
+  const cycleTimecodeMode = usePlaybackStore((s) => s.cycleTimecodeMode);
 
-  const videoSrc = useMemo(() => `/api/analyses/${analysis.id}/video`, [analysis.id]);
+  const safeFps = analysis.fps > 0 ? analysis.fps : 30;
+  const currentFrame = Math.max(
+    0,
+    Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(currentTime * safeFps)),
+  );
+  const activeShot = React.useMemo(
+    () => findShotAtTime(shots, currentTime),
+    [shots, currentTime],
+  );
 
-  // Reset error state when switching analyses
-  useEffect(() => {
-    setVideoError(null);
-  }, [analysis.id]);
+  const activeShotNum = activeShot ? String(activeShot.index).padStart(2, '0') : '--';
+  const totalShotLabel = String(shots.length).padStart(2, '0');
 
-  // Keep video element playbackRate & volume synced
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (Math.abs(video.playbackRate - playbackRate) > 0.001) {
-      video.playbackRate = playbackRate;
+  const timeDisplay = React.useMemo(() => {
+    if (timecodeMode === 'frames') {
+      return `${currentFrame} / ${analysis.totalFrames}`;
     }
-  }, [playbackRate, videoRef]);
+    if (timecodeMode === 'seconds') {
+      return `${currentTime.toFixed(2)}${t('common:units.secondsShort')} / ${analysis.durationSec.toFixed(2)}${t('common:units.secondsShort')}`;
+    }
+    return `${formatTimecode(currentTime, safeFps)} / ${formatTimecode(analysis.durationSec, safeFps)}`;
+  }, [timecodeMode, currentFrame, analysis.totalFrames, currentTime, analysis.durationSec, safeFps, t]);
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = isMuted;
-    video.volume = volume;
-  }, [isMuted, volume, videoRef]);
+  return (
+    <div
+      onPointerEnter={() => onHudHoverChange(true)}
+      onPointerLeave={() => onHudHoverChange(false)}
+      className={cn(
+        'absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border border-line-strong bg-app/80 px-3 py-1.5 backdrop-blur-md transition-opacity duration-200',
+        visible ? 'opacity-100' : 'pointer-events-none opacity-0',
+      )}
+    >
+      <div className="flex items-center gap-2 text-[12px] leading-none">
+        <span className="font-mono tabular-nums font-medium text-fg-1">
+          {t('player:hudShot', { current: activeShotNum, total: totalShotLabel })}
+        </span>
+        {activeShot && (
+          <span className="font-mono tabular-nums text-fg-2">
+            {formatDuration(activeShot.durationSec)}
+          </span>
+        )}
+      </div>
+
+      <span className="h-3 w-px bg-line-strong" />
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              cycleTimecodeMode();
+            }}
+            className="rounded-sm px-1.5 py-0.5 font-mono text-[12px] leading-none tabular-nums text-playhead transition-colors hover:bg-surface-3 cursor-pointer"
+          >
+            {timeDisplay}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top">{t('player:displayMode.cycleHint')}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+/**
+ * Isolated sprite fallback when source video cannot stream.
+ */
+function SpriteFallback({
+  analysis,
+  message,
+}: {
+  analysis: AnalysisDetail;
+  message: string;
+}): React.JSX.Element {
+  const currentTime = usePlaybackStore((s) => s.currentTime);
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center bg-app p-6">
+      <div
+        className="relative aspect-video w-full max-w-[720px] overflow-hidden rounded-md border border-line-strong"
+        style={getSpriteFrameResponsiveStyle(currentTime, analysis.sprite)}
+      >
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-app/70 px-4 text-center backdrop-blur-[2px]">
+          <AlertTriangle className="h-5 w-5 text-warning" strokeWidth={1.75} />
+          <p className="text-[13px] font-medium text-fg-1">{message}</p>
+          <p className="max-w-full truncate font-mono text-[12px] text-fg-2">
+            {analysis.videoPath}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Isolated cut toggle button so only this button subscribes to `currentTime`
+ * in the transport bar.
+ */
+function TransportCutButton({
+  analysis,
+  shots,
+}: {
+  analysis: AnalysisDetail;
+  shots: ShotSegment[];
+}): React.JSX.Element {
+  const { t } = useTranslation(['player']);
+  const safeFps = analysis.fps > 0 ? analysis.fps : 30;
+  const isNearCut = usePlaybackStore((s) => {
+    const frame = Math.max(
+      0,
+      Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(s.currentTime * safeFps)),
+    );
+    return isFrameNearExistingCut(shots, frame);
+  });
+
+  const label = isNearCut ? t('player:removeCut') : t('player:addCut');
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={() => executeCommand('edit.toggleCut')}
+          aria-label={label}
+          className={cn(
+            'inline-flex h-[var(--control-md)] w-[var(--control-md)] shrink-0 items-center justify-center rounded-sm transition-colors cursor-pointer',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+            isNearCut
+              ? 'bg-cut/14 text-cut hover:bg-cut/22'
+              : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
+          )}
+        >
+          <Scissors className="h-4 w-4" strokeWidth={1.75} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        <span>{label}</span>
+        <span className="ml-2 font-mono text-[11px] text-fg-3">{formatShortcut('C')}</span>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * Isolated context menu content that evaluates cut proximity when rendered.
+ */
+function VideoContextMenuItems({
+  analysis,
+  shots,
+}: {
+  analysis: AnalysisDetail;
+  shots: ShotSegment[];
+}): React.JSX.Element {
+  const { t } = useTranslation(['menu']);
+  const loopActiveShot = usePlaybackStore((s) => s.loopActiveShot);
+  const playbackRate = usePlaybackStore((s) => s.playbackRate);
+  const currentTime = usePlaybackStore((s) => s.currentTime);
+
+  const safeFps = analysis.fps > 0 ? analysis.fps : 30;
+  const currentFrame = Math.max(
+    0,
+    Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(currentTime * safeFps)),
+  );
+  const isNearCut = isFrameNearExistingCut(shots, currentFrame);
+
+  const handleCopyTimecode = () => {
+    const tc = formatTimecode(currentTime, safeFps);
+    void navigator.clipboard?.writeText(tc).catch(() => {});
+  };
+
+  const handleSaveFrame = () => {
+    const url = getFrameUrl(analysis.id, currentTime);
+    const link = document.createElement('a');
+    link.href = url;
+    const safeTitle = analysis.title.replace(/[^\w\u4e00-\u9fa5-]+/g, '_') || 'frame';
+    link.download = `${safeTitle}_${currentTime.toFixed(2)}s.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <ContextMenuContent>
+      <ContextMenuItem onSelect={() => executeCommand('playback.toggle')}>
+        <span>{t('menu:context.playPause')}</span>
+        <ContextMenuShortcut>{formatShortcut('Space')}</ContextMenuShortcut>
+      </ContextMenuItem>
+
+      <ContextMenuCheckboxItem
+        checked={loopActiveShot}
+        onCheckedChange={() => executeCommand('playback.toggleLoop')}
+      >
+        <span>{t('menu:context.loopCurrentShot')}</span>
+        <ContextMenuShortcut>{formatShortcut('L')}</ContextMenuShortcut>
+      </ContextMenuCheckboxItem>
+
+      <ContextMenuItem onSelect={() => executeCommand('edit.toggleCut')}>
+        <span>
+          {isNearCut ? t('menu:context.removeCutHere') : t('menu:context.addCutHere')}
+        </span>
+        <ContextMenuShortcut>{formatShortcut('C')}</ContextMenuShortcut>
+      </ContextMenuItem>
+
+      <ContextMenuSeparator />
+
+      <ContextMenuItem onSelect={handleCopyTimecode}>
+        <span>{t('menu:context.copyTimecode')}</span>
+      </ContextMenuItem>
+
+      <ContextMenuItem onSelect={handleSaveFrame}>
+        <span>{t('menu:context.saveCurrentFrame')}</span>
+      </ContextMenuItem>
+
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>{t('menu:submenus.playbackRate')}</ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          <ContextMenuRadioGroup
+            value={String(playbackRate)}
+            onValueChange={(value) => executeCommand(`playback.rate.${value}`)}
+          >
+            {PLAYBACK_RATES.map((rate) => (
+              <ContextMenuRadioItem key={rate} value={String(rate)}>
+                {t('menu:commands.rate', { rate: String(rate) })}
+              </ContextMenuRadioItem>
+            ))}
+          </ContextMenuRadioGroup>
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+    </ContextMenuContent>
+  );
+}
+
+/**
+ * 44px clean transport bar (no progress bar — timeline owns scrubbing).
+ */
+function TransportBar({
+  analysis,
+  shots,
+}: {
+  analysis: AnalysisDetail;
+  shots: ShotSegment[];
+}): React.JSX.Element {
+  const { t } = useTranslation(['player', 'menu']);
+
+  const isPlaying = usePlaybackStore((s) => s.isPlaying);
+  const playbackRate = usePlaybackStore((s) => s.playbackRate);
+  const loopActiveShot = usePlaybackStore((s) => s.loopActiveShot);
+  const volume = usePlaybackStore((s) => s.volume);
+  const muted = usePlaybackStore((s) => s.muted);
+  const setVolume = usePlaybackStore((s) => s.setVolume);
+  const toggleMute = usePlaybackStore((s) => s.toggleMute);
+  const setPlaybackRate = usePlaybackStore((s) => s.setPlaybackRate);
+
+  const [volumeOpen, setVolumeOpen] = React.useState(false);
+  const volumeCloseTimerRef = React.useRef<number | null>(null);
+
+  const openVolumePopover = () => {
+    if (volumeCloseTimerRef.current !== null) {
+      window.clearTimeout(volumeCloseTimerRef.current);
+      volumeCloseTimerRef.current = null;
+    }
+    setVolumeOpen(true);
+  };
+
+  const scheduleCloseVolumePopover = () => {
+    if (volumeCloseTimerRef.current !== null) {
+      window.clearTimeout(volumeCloseTimerRef.current);
+    }
+    volumeCloseTimerRef.current = window.setTimeout(() => {
+      setVolumeOpen(false);
+      volumeCloseTimerRef.current = null;
+    }, 160);
+  };
+
+  React.useEffect(() => {
+    return () => {
+      if (volumeCloseTimerRef.current !== null) {
+        window.clearTimeout(volumeCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const iconBtnClass =
+    'inline-flex h-[var(--control-md)] w-[var(--control-md)] shrink-0 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 cursor-pointer';
+
+  const effectiveVolume = muted ? 0 : volume;
+
+  return (
+    <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 border-t border-line bg-surface-1 px-3">
+      {/* Left: Transport & Cut Controls */}
+      <div className="flex items-center gap-1">
+        {/* Play / Pause */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => executeCommand('playback.toggle')}
+              aria-label={isPlaying ? t('player:pause') : t('player:play')}
+              className="inline-flex h-[var(--control-md)] w-[var(--control-md)] shrink-0 items-center justify-center rounded-sm bg-surface-2 text-fg-1 transition-colors hover:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 cursor-pointer"
+            >
+              {isPlaying ? (
+                <Pause className="h-4 w-4 fill-current" strokeWidth={1.75} />
+              ) : (
+                <Play className="h-4 w-4 translate-x-[1px] fill-current" strokeWidth={1.75} />
+              )}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            <span>{isPlaying ? t('player:pause') : t('player:play')}</span>
+            <span className="ml-2 font-mono text-[11px] text-fg-3">
+              {formatShortcut('Space')}
+            </span>
+          </TooltipContent>
+        </Tooltip>
+
+        {/* Prev / Next Cut */}
+        <div className="ml-1 flex items-center gap-0.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => executeCommand('playback.prevCut')}
+                aria-label={t('player:prevCut')}
+                className={iconBtnClass}
+              >
+                <SkipBack className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <span>{t('player:prevCut')}</span>
+              <span className="ml-2 font-mono text-[11px] text-fg-3">
+                {formatShortcut('[')}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => executeCommand('playback.nextCut')}
+                aria-label={t('player:nextCut')}
+                className={iconBtnClass}
+              >
+                <SkipForward className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <span>{t('player:nextCut')}</span>
+              <span className="ml-2 font-mono text-[11px] text-fg-3">
+                {formatShortcut(']')}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
+        {/* Frame Step -1f / +1f */}
+        <div className="flex items-center gap-0.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => executeCommand('playback.stepBack')}
+                aria-label={t('player:stepBack')}
+                className={iconBtnClass}
+              >
+                <ChevronLeft className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <span>{t('player:stepBack')}</span>
+              <span className="ml-2 font-mono text-[11px] text-fg-3">
+                {formatShortcut('ArrowLeft')}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => executeCommand('playback.stepForward')}
+                aria-label={t('player:stepForward')}
+                className={iconBtnClass}
+              >
+                <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <span>{t('player:stepForward')}</span>
+              <span className="ml-2 font-mono text-[11px] text-fg-3">
+                {formatShortcut('ArrowRight')}
+              </span>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
+        <span className="mx-1.5 h-4 w-px bg-line-strong" />
+
+        {/* Loop Active Shot */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => executeCommand('playback.toggleLoop')}
+              aria-label={t('player:loopShot')}
+              aria-pressed={loopActiveShot}
+              className={cn(
+                'inline-flex h-[var(--control-md)] w-[var(--control-md)] shrink-0 items-center justify-center rounded-sm transition-colors cursor-pointer',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+                loopActiveShot
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
+              )}
+            >
+              <Repeat className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            <span>{t('player:loopShot')}</span>
+            <span className="ml-2 font-mono text-[11px] text-fg-3">{formatShortcut('L')}</span>
+          </TooltipContent>
+        </Tooltip>
+
+        {/* Toggle Cut at Current Frame */}
+        <TransportCutButton analysis={analysis} shots={shots} />
+      </div>
+
+      {/* Right: Speed Dropdown & Hover Volume Popover */}
+      <div className="flex items-center gap-1">
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('player:speed')}
+                  className="inline-flex h-[var(--control-md)] items-center gap-1 rounded-sm px-2 font-mono text-[12px] tabular-nums text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 cursor-pointer"
+                >
+                  <span>{t('menu:commands.rate', { rate: String(playbackRate) })}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
+                </button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top">{t('player:speed')}</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            <DropdownMenuRadioGroup
+              value={String(playbackRate)}
+              onValueChange={(value) => setPlaybackRate(Number(value))}
+            >
+              {PLAYBACK_RATES.map((rate) => (
+                <DropdownMenuRadioItem key={rate} value={String(rate)}>
+                  <span className="font-mono tabular-nums">
+                    {t('menu:commands.rate', { rate: String(rate) })}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Popover open={volumeOpen} onOpenChange={setVolumeOpen}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              onClick={toggleMute}
+              onPointerEnter={openVolumePopover}
+              onPointerLeave={scheduleCloseVolumePopover}
+              aria-label={muted || volume === 0 ? t('player:unmute') : t('player:mute')}
+              className={iconBtnClass}
+            >
+              {muted || volume === 0 ? (
+                <VolumeX className="h-4 w-4 text-fg-3" strokeWidth={1.75} />
+              ) : (
+                <Volume2 className="h-4 w-4" strokeWidth={1.75} />
+              )}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="top"
+            align="end"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onPointerEnter={openVolumePopover}
+            onPointerLeave={scheduleCloseVolumePopover}
+            className="w-40 p-2.5"
+          >
+            <div className="flex items-center gap-2.5">
+              <Slider
+                value={[effectiveVolume]}
+                min={0}
+                max={1}
+                step={0.02}
+                aria-label={t('player:volume')}
+                onValueChange={([val]) => {
+                  if (typeof val === 'number') {
+                    setVolume(val);
+                  }
+                }}
+              />
+              <span className="w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-fg-2">
+                {Math.round(effectiveVolume * 100)}%
+              </span>
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+    </div>
+  );
+}
+
+export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX.Element {
+  const { t } = useTranslation(['player']);
+
+  const analysis = useAnalysisStore((s) => s.analysis);
+  const shots = useAnalysisStore((s) => s.shots);
+
+  const isPlaying = usePlaybackStore((s) => s.isPlaying);
+  const miniPlayerPos = usePlaybackStore((s) => s.miniPlayerPos);
+  const miniPlayerDismissed = usePlaybackStore((s) => s.miniPlayerDismissed);
+  const setMiniPlayerPos = usePlaybackStore((s) => s.setMiniPlayerPos);
+  const setMiniPlayerDismissed = usePlaybackStore((s) => s.setMiniPlayerDismissed);
+
+  const localVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const miniContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Recovery guard refs so metadata reloads never reset playback timestamp to 0
+  const currentTimeRef = React.useRef(0);
+  const wasPlayingRef = React.useRef(false);
+  const isRecoveringRef = React.useRef(false);
+  const loopShotRef = React.useRef<ShotSegment | null>(null);
+
+  const [videoError, setVideoError] = React.useState<string | null>(null);
+  const [coverVisible, setCoverVisible] = React.useState(true);
+  const [hudPointerActive, setHudPointerActive] = React.useState(false);
+  const [hudHovered, setHudHovered] = React.useState(false);
+  const hudTimerRef = React.useRef<number | null>(null);
+
+  // Mini-player drag state
+  const dragRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+
+  const analysisId = analysis?.id ?? null;
+  const videoSrc = React.useMemo(
+    () => (analysisId ? getVideoUrl(analysisId) : undefined),
+    [analysisId],
+  );
+  const coverUrl = React.useMemo(
+    () => (analysisId ? getCoverUrl(analysisId) : undefined),
+    [analysisId],
+  );
+
+  // Register <video> element with playbackStore
+  const handleVideoRef = React.useCallback((el: HTMLVideoElement | null) => {
+    localVideoRef.current = el;
+    usePlaybackStore.getState().setVideoElement(el);
+  }, []);
+
+  // Track playbackStore state in refs without subscribing VideoStage to currentTime
+  React.useEffect(() => {
+    const unsubscribe = usePlaybackStore.subscribe((state, prev) => {
+      currentTimeRef.current = state.currentTime;
+      wasPlayingRef.current = state.isPlaying;
+      if (state.loopActiveShot && !prev.loopActiveShot) {
+        const currentShots = useAnalysisStore.getState().shots;
+        loopShotRef.current = findShotAtTime(currentShots, state.currentTime);
+      } else if (!state.loopActiveShot) {
+        loopShotRef.current = null;
+      } else if (Math.abs(state.currentTime - prev.currentTime) > 0.2) {
+        // Explicit user seek while loop is enabled -> lock loop onto newly selected shot
+        const currentShots = useAnalysisStore.getState().shots;
+        loopShotRef.current = findShotAtTime(currentShots, state.currentTime);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Reset cover fade & error state when switching analyses
+  React.useEffect(() => {
+    setVideoError(null);
+    setCoverVisible(true);
+    currentTimeRef.current = 0;
+    wasPlayingRef.current = false;
+    isRecoveringRef.current = false;
+    loopShotRef.current = null;
+  }, [analysisId]);
 
   // Smooth requestAnimationFrame playhead sync + active shot loop enforcement
-  useEffect(() => {
-    if (!isPlaying) return;
+  React.useEffect(() => {
+    if (!isPlaying || !analysisId) return;
 
     let rafId = 0;
     let lastReported = -1;
 
     const tick = () => {
-      const video = videoRef.current;
-      if (video && !video.paused) {
+      const video = localVideoRef.current;
+      if (video && !video.paused && !isRecoveringRef.current) {
         let t = video.currentTime;
+        const playback = usePlaybackStore.getState();
+        const { analysis: curAnalysis, shots: curShots } = useAnalysisStore.getState();
 
-        if (loopActiveShot && activeShot) {
-          const frameEps = analysis.fps > 0 ? 0.5 / analysis.fps : 0.016;
-          const loopEnd = Math.max(activeShot.startSec + frameEps, activeShot.endSec - frameEps);
-          if (t >= loopEnd || t < activeShot.startSec - 0.05) {
-            video.currentTime = activeShot.startSec;
-            t = activeShot.startSec;
+        if (playback.loopActiveShot && curAnalysis && curShots.length > 0) {
+          const targetShot = loopShotRef.current ?? findShotAtTime(curShots, t);
+          if (targetShot) {
+            loopShotRef.current = targetShot;
+            const frameEps = curAnalysis.fps > 0 ? 0.5 / curAnalysis.fps : 0.016;
+            const loopEnd = Math.max(targetShot.startSec + frameEps, targetShot.endSec - frameEps);
+            if (t >= loopEnd || t < targetShot.startSec - 0.05) {
+              video.currentTime = targetShot.startSec;
+              t = targetShot.startSec;
+            }
           }
         }
 
         if (Math.abs(t - lastReported) > 0.0005) {
           lastReported = t;
-          onTimeUpdate(t);
+          currentTimeRef.current = t;
+          playback.setCurrentTime(t);
         }
       }
       rafId = window.requestAnimationFrame(tick);
@@ -118,386 +721,307 @@ export function VideoStage({
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [isPlaying, loopActiveShot, activeShot, analysis.fps, videoRef, onTimeUpdate]);
+  }, [isPlaying, analysisId]);
 
-  const togglePlayPause = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
+  // Auto-hide HUD after 2s of continuous playback
+  const bumpHudActivity = React.useCallback(() => {
+    setHudPointerActive(true);
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+    }
+    hudTimerRef.current = window.setTimeout(() => {
+      setHudPointerActive(false);
+      hudTimerRef.current = null;
+    }, HUD_AUTO_HIDE_MS);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (hudTimerRef.current !== null) {
+        window.clearTimeout(hudTimerRef.current);
+      }
+    };
+  }, []);
+
+  const togglePlayPause = React.useCallback(() => {
+    const video = localVideoRef.current;
+    const playback = usePlaybackStore.getState();
+    if (!video) {
+      playback.togglePlay();
+      return;
+    }
+
     if (video.paused || video.ended) {
-      if (loopActiveShot && activeShot) {
-        if (video.currentTime < activeShot.startSec || video.currentTime >= activeShot.endSec) {
-          video.currentTime = activeShot.startSec;
+      const curShots = useAnalysisStore.getState().shots;
+      if (playback.loopActiveShot) {
+        const targetShot =
+          loopShotRef.current ?? findShotAtTime(curShots, video.currentTime);
+        if (targetShot) {
+          loopShotRef.current = targetShot;
+          if (video.currentTime < targetShot.startSec || video.currentTime >= targetShot.endSec) {
+            video.currentTime = targetShot.startSec;
+          }
         }
       }
       void video.play().catch(() => {
-        onPlayStateChange(false);
+        playback.setIsPlaying(false);
       });
     } else {
       video.pause();
     }
-  }, [videoRef, loopActiveShot, activeShot, onPlayStateChange]);
-
-  const safeFps = analysis.fps > 0 ? analysis.fps : 30;
-  const safeDuration = analysis.durationSec > 0 ? analysis.durationSec : 1;
-  const currentFrame = Math.max(
-    0,
-    Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(currentTime * safeFps)),
-  );
-
-  // Detect whether current frame is near an interior cut boundary (within +/- 2 frames)
-  const isNearExistingCut = useMemo(() => {
-    if (currentFrame <= 0) return false;
-    for (let i = 1; i < shots.length; i += 1) {
-      if (Math.abs(shots[i].startFrame - currentFrame) <= 2) {
-        return true;
-      }
-    }
-    return false;
-  }, [shots, currentFrame]);
-
-  const progressPct = Math.max(0, Math.min(100, (currentTime / safeDuration) * 100));
-
-  const seekFromBarEvent = useCallback(
-    (clientX: number) => {
-      const bar = progressBarRef.current;
-      if (!bar) return;
-      const rect = bar.getBoundingClientRect();
-      if (rect.width <= 0) return;
-      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      onSeek(ratio * safeDuration);
-    },
-    [onSeek, safeDuration],
-  );
-
-  const handleBarPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setIsScrubbingBar(true);
-      seekFromBarEvent(e.clientX);
-    },
-    [seekFromBarEvent],
-  );
-
-  const handleBarPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!isScrubbingBar) return;
-      seekFromBarEvent(e.clientX);
-    },
-    [isScrubbingBar, seekFromBarEvent],
-  );
-
-  const handleBarPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-    setIsScrubbingBar(false);
   }, []);
 
-  const shotTotal = shots.length;
-  const activeShotNum = activeShot ? String(activeShot.index).padStart(2, '0') : '--';
-  const totalShotLabel = String(shotTotal).padStart(2, '0');
+  // Mini-player drag handlers
+  const handleMiniPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const el = miniContainerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+    };
+  };
+
+  const handleMiniPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const el = miniContainerRef.current;
+    const width = el?.offsetWidth || MINI_WIDTH;
+    const height = el?.offsetHeight || MINI_ESTIMATED_HEIGHT;
+    const maxX = Math.max(12, window.innerWidth - width - 12);
+    const maxY = Math.max(12, window.innerHeight - height - 12);
+    const nextX = Math.max(12, Math.min(maxX, drag.originX + (e.clientX - drag.startX)));
+    const nextY = Math.max(12, Math.min(maxY, drag.originY + (e.clientY - drag.startY)));
+    setMiniPlayerPos({ x: Math.round(nextX), y: Math.round(nextY) });
+  };
+
+  const handleMiniPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current && dragRef.current.pointerId === e.pointerId) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      dragRef.current = null;
+    }
+  };
+
+  if (!analysis) {
+    return <div className="h-full w-full bg-surface-1" />;
+  }
+
+  const isMiniVisible = floatingMini && !miniPlayerDismissed;
+  const isMiniHidden = floatingMini && miniPlayerDismissed;
+  const hudVisible = !floatingMini && (!isPlaying || hudPointerActive || hudHovered);
+
+  const containerStyle: React.CSSProperties | undefined = isMiniVisible
+    ? miniPlayerPos
+      ? { left: miniPlayerPos.x, top: miniPlayerPos.y, width: MINI_WIDTH }
+      : { right: 16, bottom: 16, width: MINI_WIDTH }
+    : undefined;
 
   return (
-    <div className="@container flex h-full w-full flex-col bg-[#0A0A0C] select-none overflow-hidden">
-      {/* Frameless Matte Video Stage */}
-      <div className="relative flex flex-1 min-h-0 w-full items-center justify-center bg-[#0A0A0C] overflow-hidden group">
-        {!videoError ? (
-          <video
-            ref={videoRef}
-            src={videoSrc}
-            preload="metadata"
-            playsInline
-            onClick={togglePlayPause}
-            onPlay={() => onPlayStateChange(true)}
-            onPause={() => onPlayStateChange(false)}
-            onEnded={() => {
-              const video = videoRef.current;
-              if (loopActiveShot && activeShot && video) {
-                video.currentTime = activeShot.startSec;
-                void video.play().catch(() => onPlayStateChange(false));
-              } else {
-                onPlayStateChange(false);
-              }
-            }}
-            onLoadedMetadata={() => {
-              setVideoError(null);
-              const video = videoRef.current;
-              if (video) {
-                video.playbackRate = playbackRate;
-                video.muted = isMuted;
-                video.volume = volume;
-              }
-            }}
-            onTimeUpdate={(e) => {
-              if (!isPlaying) {
-                onTimeUpdate(e.currentTarget.currentTime);
-              }
-            }}
-            onError={() => {
-              setVideoError('Source video unavailable for streaming. Showing sprite preview.');
-              onPlayStateChange(false);
-            }}
-            className="h-full w-full max-h-full max-w-full object-contain cursor-pointer"
-          />
-        ) : (
-          <div className="relative flex h-full w-full items-center justify-center p-6">
-            <div
-              className="relative aspect-video w-full max-w-[720px] rounded border border-[#2A2A30] overflow-hidden"
-              style={getSpriteFrameResponsiveStyle(currentTime, analysis.sprite)}
-            >
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0A0A0C]/65 backdrop-blur-[2px] px-4 text-center">
-                <AlertTriangle className="h-5 w-5 text-[#F59E0B]" />
-                <p className="text-xs text-[#ECECEF] font-medium">{videoError}</p>
-                <p className="text-[11px] text-[#9A9AA4] font-mono truncate max-w-full">
-                  {analysis.videoPath}
-                </p>
-              </div>
+    <>
+      <div
+        ref={miniContainerRef}
+        style={containerStyle}
+        className={cn(
+          'flex flex-col select-none overflow-hidden',
+          !floatingMini && 'h-full w-full bg-surface-1',
+          isMiniVisible &&
+            'fixed z-40 rounded-lg border border-line-strong bg-surface-1 shadow-2xl',
+          isMiniHidden && 'pointer-events-none fixed -left-[9999px] h-px w-px opacity-0',
+        )}
+      >
+        {/* Slot 0: Mini-Player Header (only mounted in visible mini-player mode) */}
+        {isMiniVisible && (
+          <div
+            onPointerDown={handleMiniPointerDown}
+            onPointerMove={handleMiniPointerMove}
+            onPointerUp={handleMiniPointerUp}
+            className="flex h-8 shrink-0 cursor-grab items-center justify-between gap-2 border-b border-line bg-surface-2 px-2 active:cursor-grabbing"
+          >
+            <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-fg-2">
+              <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+              <span className="truncate">{t('player:miniPlayer')}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <button
+                type="button"
+                onClick={togglePlayPause}
+                aria-label={isPlaying ? t('player:pause') : t('player:play')}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+              >
+                {isPlaying ? (
+                  <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={1.75} />
+                ) : (
+                  <Play className="h-3.5 w-3.5 translate-x-[0.5px] fill-current" strokeWidth={1.75} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMiniPlayerDismissed(true)}
+                aria-label={t('player:closeMiniPlayer')}
+                title={t('player:closeMiniPlayer')}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
             </div>
           </div>
         )}
 
-        {/* Top-Left Technical HUD: Shot index & duration */}
-        <div className="pointer-events-none absolute top-2.5 left-3 flex items-center gap-1.5">
-          <div className="flex items-center gap-2 rounded bg-[#0E0E10]/80 backdrop-blur-sm border border-[#2A2A30]/90 px-2 py-1 text-[11px] leading-none">
-            <span className="text-[#666670] uppercase tracking-wider text-[10px]">Shot</span>
-            <span className="font-mono tabular-nums text-[#ECECEF] font-medium">
-              #{activeShotNum}
-              <span className="text-[#666670]">/{totalShotLabel}</span>
-            </span>
-            {activeShot && (
-              <>
-                <span className="h-2.5 w-px bg-[#2A2A30]" />
-                <span className="font-mono tabular-nums text-[#9A9AA4]">
-                  {formatDuration(activeShot.durationSec)}
-                </span>
-              </>
-            )}
-            {activeShot?.isManualStart && (
-              <span className="rounded bg-[#DC4C4C]/20 border border-[#DC4C4C]/40 px-1 py-0.5 text-[9px] font-mono uppercase text-[#FCA5A5]">
-                MAN
-              </span>
-            )}
-            {loopActiveShot && activeShot && (
-              <span className="flex items-center gap-1 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 px-1 py-0.5 text-[9px] font-mono uppercase text-[#F59E0B]">
-                <Repeat className="h-2.5 w-2.5" />
-                Loop
-              </span>
-            )}
-          </div>
-        </div>
+        {/* Slot 1: Permanent Video Surface (NEVER unmounts across mode switches!) */}
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div
+              onPointerMove={!floatingMini ? bumpHudActivity : undefined}
+              onPointerEnter={!floatingMini ? bumpHudActivity : undefined}
+              className={cn(
+                'group relative flex w-full items-center justify-center overflow-hidden bg-app',
+                floatingMini ? 'aspect-video' : 'min-h-0 flex-1',
+              )}
+            >
+              <video
+                ref={handleVideoRef}
+                src={videoSrc}
+                poster={coverUrl}
+                preload="auto"
+                playsInline
+                onClick={togglePlayPause}
+                onPlay={() => {
+                  wasPlayingRef.current = true;
+                  usePlaybackStore.getState().setIsPlaying(true);
+                }}
+                onPause={() => {
+                  if (!isRecoveringRef.current) {
+                    wasPlayingRef.current = false;
+                    usePlaybackStore.getState().setIsPlaying(false);
+                  }
+                }}
+                onEnded={() => {
+                  const video = localVideoRef.current;
+                  const playback = usePlaybackStore.getState();
+                  if (playback.loopActiveShot && loopShotRef.current && video) {
+                    video.currentTime = loopShotRef.current.startSec;
+                    void video.play().catch(() => playback.setIsPlaying(false));
+                  } else {
+                    wasPlayingRef.current = false;
+                    playback.setIsPlaying(false);
+                  }
+                }}
+                onLoadedMetadata={() => {
+                  setVideoError(null);
+                  const video = localVideoRef.current;
+                  if (!video) return;
+                  const playback = usePlaybackStore.getState();
+                  video.playbackRate = playback.playbackRate;
+                  video.muted = playback.muted;
+                  video.volume = playback.volume;
 
-        {/* Top-Right Technical HUD: Timecode & exact frame */}
-        <div className="pointer-events-none absolute top-2.5 right-3 flex items-center gap-1.5">
-          <div className="flex items-center gap-2 rounded bg-[#0E0E10]/80 backdrop-blur-sm border border-[#2A2A30]/90 px-2 py-1 text-[11px] leading-none font-mono tabular-nums">
-            <span className="text-[#F59E0B]">{formatTimecode(currentTime, safeFps)}</span>
-            <span className="text-[#666670]">/</span>
-            <span className="text-[#9A9AA4]">{formatTimecode(analysis.durationSec, safeFps)}</span>
-            <span className="h-2.5 w-px bg-[#2A2A30]" />
-            <span className="text-[#9A9AA4]">
-              F <span className="text-[#ECECEF]">{currentFrame}</span>
-              <span className="text-[#666670]">/{analysis.totalFrames}</span>
-            </span>
-          </div>
-        </div>
+                  if (
+                    currentTimeRef.current > 0.05 &&
+                    Math.abs(video.currentTime - currentTimeRef.current) > 0.1
+                  ) {
+                    isRecoveringRef.current = true;
+                    try {
+                      video.currentTime = currentTimeRef.current;
+                    } catch {
+                      // Ignore range errors during recovery
+                    }
+                    if (wasPlayingRef.current) {
+                      void video.play().catch(() => {
+                        playback.setIsPlaying(false);
+                      });
+                    }
+                    window.requestAnimationFrame(() => {
+                      isRecoveringRef.current = false;
+                    });
+                  }
+                }}
+                onLoadedData={() => {
+                  setCoverVisible(false);
+                }}
+                onTimeUpdate={(e) => {
+                  if (isRecoveringRef.current) return;
+                  const video = e.currentTarget;
+                  const playback = usePlaybackStore.getState();
+                  if (video.currentTime === 0 && currentTimeRef.current > 0.1 && video.readyState < 2) {
+                    return;
+                  }
+                  if (playback.loopActiveShot && !video.paused && loopShotRef.current) {
+                    const shot = loopShotRef.current;
+                    const frameEps = analysis.fps > 0 ? 0.5 / analysis.fps : 0.016;
+                    const loopEnd = Math.max(shot.startSec + frameEps, shot.endSec - frameEps);
+                    if (video.currentTime >= loopEnd) {
+                      video.currentTime = shot.startSec;
+                      return;
+                    }
+                  }
+                  if (!playback.isPlaying) {
+                    currentTimeRef.current = video.currentTime;
+                    playback.setCurrentTime(video.currentTime);
+                  }
+                }}
+                onError={() => {
+                  setCoverVisible(false);
+                  setVideoError(t('player:videoUnavailable'));
+                  usePlaybackStore.getState().setIsPlaying(false);
+                }}
+                className={cn(
+                  'h-full w-full max-h-full max-w-full cursor-pointer object-contain',
+                  videoError && 'opacity-0',
+                )}
+              />
 
-        {/* Subtle centered play indicator when paused & hovering stage */}
-        {!isPlaying && !videoError && (
-          <button
-            type="button"
-            onClick={togglePlayPause}
-            aria-label="Play video"
-            className="absolute flex h-11 w-11 items-center justify-center rounded-full bg-[#0E0E10]/70 border border-[#383840] text-[#ECECEF] opacity-0 group-hover:opacity-100 transition-opacity duration-150 hover:bg-[#1E1E22]/90 hover:border-[#F59E0B]/60 cursor-pointer"
-          >
-            <Play className="h-4 w-4 fill-current translate-x-[1px]" />
-          </button>
-        )}
-      </div>
-
-      {/* Compact 36px DaVinci / Blender Bottom Transport Bar */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-1.5 bg-[#161618] border-t border-[#2A2A30] px-2 overflow-hidden">
-        {/* Left: Transport & Cut Controls */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={togglePlayPause}
-            title="Play / Pause (Space)"
-            className="flex h-6 w-7 shrink-0 items-center justify-center rounded border border-[#2A2A30] bg-[#1E1E22] text-[#ECECEF] hover:bg-[#27272C] hover:border-[#383840] transition-colors cursor-pointer"
-          >
-            {isPlaying ? (
-              <Pause className="h-3.5 w-3.5 fill-current" />
-            ) : (
-              <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-            )}
-          </button>
-
-          <span className="mx-1 h-4 w-px shrink-0 bg-[#2A2A30]" />
-
-          {/* Prev / Next Cut */}
-          <button
-            type="button"
-            onClick={() => onStepCut(-1)}
-            title="Previous Cut ([)"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#9A9AA4] hover:bg-[#27272C] hover:text-[#ECECEF] transition-colors cursor-pointer"
-          >
-            <SkipBack className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onStepCut(1)}
-            title="Next Cut (])"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#9A9AA4] hover:bg-[#27272C] hover:text-[#ECECEF] transition-colors cursor-pointer"
-          >
-            <SkipForward className="h-3.5 w-3.5" />
-          </button>
-
-          {/* Frame Step -1f / +1f */}
-          <button
-            type="button"
-            onClick={() => onStepFrame(-1)}
-            title="Step Back 1 Frame (Left Arrow)"
-            className="flex h-6 shrink-0 items-center gap-0.5 whitespace-nowrap rounded px-1 text-[10px] font-mono tabular-nums text-[#9A9AA4] hover:bg-[#27272C] hover:text-[#ECECEF] transition-colors cursor-pointer"
-          >
-            <ChevronLeft className="h-3 w-3 shrink-0" />
-            <span>1f</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onStepFrame(1)}
-            title="Step Forward 1 Frame (Right Arrow)"
-            className="flex h-6 shrink-0 items-center gap-0.5 whitespace-nowrap rounded px-1 text-[10px] font-mono tabular-nums text-[#9A9AA4] hover:bg-[#27272C] hover:text-[#ECECEF] transition-colors cursor-pointer"
-          >
-            <span>1f</span>
-            <ChevronRight className="h-3 w-3 shrink-0" />
-          </button>
-
-          <span className="mx-1 h-4 w-px shrink-0 bg-[#2A2A30]" />
-
-          {/* Loop Active Shot */}
-          <button
-            type="button"
-            onClick={onToggleLoopShot}
-            title="Loop Current Shot (L)"
-            className={`flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 text-[11px] leading-none transition-colors cursor-pointer ${
-              loopActiveShot
-                ? 'border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#F59E0B]'
-                : 'border-transparent text-[#9A9AA4] hover:bg-[#27272C] hover:text-[#ECECEF]'
-            }`}
-          >
-            <Repeat className="h-3 w-3 shrink-0" />
-            <span className="hidden @[620px]:inline">Loop</span>
-          </button>
-
-          {/* Add / Remove Manual Cut at Current Frame */}
-          <button
-            type="button"
-            onClick={onToggleCutAtCurrentFrame}
-            title={
-              isNearExistingCut
-                ? 'Remove Cut near Current Frame (C)'
-                : 'Add Manual Cut at Current Frame (C)'
-            }
-            className={`flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 text-[11px] leading-none transition-colors cursor-pointer ${
-              isNearExistingCut
-                ? 'border-[#DC4C4C]/50 bg-[#DC4C4C]/15 text-[#F87171]'
-                : 'border-[#2A2A30] bg-[#1E1E22] text-[#ECECEF] hover:bg-[#27272C] hover:border-[#383840]'
-            }`}
-          >
-            <Scissors className="h-3 w-3 shrink-0" />
-            <span className="hidden @[420px]:inline @[660px]:hidden">
-              {isNearExistingCut ? 'Del Cut' : 'Cut'}
-            </span>
-            <span className="hidden @[660px]:inline">
-              {isNearExistingCut ? 'Remove Cut' : 'Add Cut'}
-            </span>
-          </button>
-        </div>
-
-        {/* Center: Compact Scrub Progress Strip (only when container has ample width) */}
-        <div className="hidden @[760px]:flex flex-1 min-w-[80px] max-w-xs items-center gap-2 px-1">
-          <div
-            ref={progressBarRef}
-            onPointerDown={handleBarPointerDown}
-            onPointerMove={handleBarPointerMove}
-            onPointerUp={handleBarPointerUp}
-            className="relative flex h-4 flex-1 items-center cursor-ew-resize group/bar"
-            title="Click or drag to seek"
-          >
-            <div className="relative h-1 w-full rounded-full bg-[#27272C] overflow-hidden">
-              {activeShot && (
-                <div
-                  className="absolute top-0 bottom-0 bg-[#3B82F6]/35"
-                  style={{
-                    left: `${(activeShot.startSec / safeDuration) * 100}%`,
-                    width: `${Math.max(0.5, (activeShot.durationSec / safeDuration) * 100)}%`,
-                  }}
+              {/* Smooth 120ms cover overlay fade-out when switching analyses (eliminates black flash) */}
+              {coverUrl && !videoError && (
+                <img
+                  src={coverUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className={cn(
+                    'pointer-events-none absolute inset-0 h-full w-full object-contain transition-opacity duration-[120ms]',
+                    coverVisible ? 'opacity-100' : 'opacity-0',
+                  )}
                 />
               )}
-              <div
-                className="absolute top-0 bottom-0 left-0 bg-[#F59E0B]"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <div
-              className="absolute top-1/2 h-2.5 w-1 -translate-x-1/2 -translate-y-1/2 rounded-[2px] bg-[#F59E0B] shadow-sm"
-              style={{ left: `${progressPct}%` }}
-            />
-          </div>
-        </div>
 
-        {/* Right: Playback Rate & Audio Mute */}
-        <div className="flex items-center gap-1 shrink-0">
-          <div className="flex items-center shrink-0 rounded border border-[#2A2A30] bg-[#0E0E10] p-0.5">
-            {PLAYBACK_RATES.map((rate) => {
-              const active = Math.abs(playbackRate - rate) < 0.01;
-              return (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => onPlaybackRateChange(rate)}
-                  className={`h-5 shrink-0 whitespace-nowrap rounded-[3px] px-1 text-[10px] font-mono tabular-nums transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#27272C] text-[#ECECEF] font-medium'
-                      : 'text-[#666670] hover:text-[#9A9AA4]'
-                  }`}
-                >
-                  {rate}x
-                </button>
-              );
-            })}
-          </div>
+              {/* Sprite fallback overlay if video streaming fails */}
+              {videoError && <SpriteFallback analysis={analysis} message={videoError} />}
 
-          <span className="h-4 w-px shrink-0 bg-[#2A2A30]" />
-
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsMuted((m) => !m)}
-              title={isMuted ? 'Unmute' : 'Mute'}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[#9A9AA4] hover:bg-[#27272C] hover:text-[#ECECEF] transition-colors cursor-pointer"
-            >
-              {isMuted || volume === 0 ? (
-                <VolumeX className="h-3.5 w-3.5 text-[#666670]" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5" />
+              {/* Unified bottom auto-hiding HUD (shown in workbench & monitor modes) */}
+              {!floatingMini && !videoError && (
+                <VideoHud
+                  analysis={analysis}
+                  shots={shots}
+                  visible={hudVisible}
+                  onHudHoverChange={setHudHovered}
+                />
               )}
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={isMuted ? 0 : volume}
-              aria-label="Volume"
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setVolume(v);
-                if (v > 0 && isMuted) setIsMuted(false);
-              }}
-              className="hidden @[560px]:block h-1 w-12 shrink-0 accent-[#D4D4D8] cursor-pointer"
-            />
-          </div>
-        </div>
+            </div>
+          </ContextMenuTrigger>
+          <VideoContextMenuItems analysis={analysis} shots={shots} />
+        </ContextMenu>
+
+        {/* Slot 2: 44px Transport Bar (hidden in floating mini-player mode) */}
+        {!floatingMini && <TransportBar analysis={analysis} shots={shots} />}
       </div>
-    </div>
+
+      {/* Restore pill when mini-player is dismissed in Storyboard mode */}
+      {isMiniHidden && (
+        <button
+          type="button"
+          onClick={() => setMiniPlayerDismissed(false)}
+          className="fixed right-4 bottom-4 z-40 inline-flex h-9 items-center gap-2 rounded-full border border-line-strong bg-surface-2 px-3.5 text-[12px] font-medium text-fg-1 shadow-xl transition-colors hover:bg-surface-3 cursor-pointer"
+        >
+          <PictureInPicture2 className="h-4 w-4 text-accent" strokeWidth={1.75} />
+          <span>{t('player:restoreMiniPlayer')}</span>
+        </button>
+      )}
+    </>
   );
 }

@@ -43,7 +43,7 @@ export function getSpriteFrameStyle(
     displayHeight <= 0
   ) {
     return {
-      backgroundColor: '#121215',
+      backgroundColor: 'var(--color-surface-1)',
     };
   }
 
@@ -78,7 +78,7 @@ export function getSpriteFrameStyle(
     backgroundSize: `${sheetW.toFixed(2)}px ${sheetH.toFixed(2)}px`,
     backgroundPosition: `${posX.toFixed(2)}px ${posY.toFixed(2)}px`,
     backgroundRepeat: 'no-repeat',
-    backgroundColor: '#0E0E10',
+    backgroundColor: 'var(--color-app)',
   };
 }
 
@@ -98,7 +98,7 @@ export function getSpriteFrameResponsiveStyle(
     sprite.rows <= 0
   ) {
     return {
-      backgroundColor: '#121215',
+      backgroundColor: 'var(--color-surface-1)',
     };
   }
 
@@ -114,7 +114,7 @@ export function getSpriteFrameResponsiveStyle(
     backgroundSize: `${sprite.columns * 100}% ${sprite.rows * 100}%`,
     backgroundPosition: `${xPercent.toFixed(4)}% ${yPercent.toFixed(4)}%`,
     backgroundRepeat: 'no-repeat',
-    backgroundColor: '#0E0E10',
+    backgroundColor: 'var(--color-app)',
   };
 }
 

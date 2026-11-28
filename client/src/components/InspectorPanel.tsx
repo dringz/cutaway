@@ -1,155 +1,328 @@
 import * as React from 'react';
-import { RotateCcw, Scissors, SlidersHorizontal, StickyNote, X } from 'lucide-react';
-import type { AnalysisDetail, ShotMetrics, ShotSegment } from '@shared/types';
+import { useTranslation } from 'react-i18next';
+import { Check, Copy, RotateCcw, X } from 'lucide-react';
+import type { ShotSegment } from '@shared/types';
 import { DEFAULT_CUT_CONFIG, formatDuration, formatTimecode } from '@shared/analytics';
-import { cn, formatClockDuration } from '@/lib/utils';
+import { cn, formatClockDuration, formatFps, formatNumber } from '@/lib/utils';
+import { useAnalysisStore } from '@/state/analysisStore';
+import { findShotAtTime, usePlaybackStore } from '@/state/playbackStore';
+import { usePrefsStore } from '@/state/prefsStore';
+import { useUIStore } from '@/state/uiStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
 
-export interface InspectorPanelProps {
-  analysis: AnalysisDetail;
-  metrics: ShotMetrics;
-  activeShot: ShotSegment | null;
-  highlightedBucketId: string | null;
-  onToggleBucket: (bucketId: string) => void;
-  onChangeThreshold: (threshold: number) => void;
-  onChangeMinShotSec: (minShotSec: number) => void;
-  onResetManualEdits: () => void;
-  onResetDetectionConfig: () => void;
-  onChangeShotNote: (shotIndex: number, note: string) => void;
+const PACING_WINDOWS = [5, 10, 15] as const;
+
+interface CurrentShotSectionProps {
+  shots: ShotSegment[];
+  fps: number;
+  notes: Record<string, string>;
 }
 
-export function InspectorPanel({
-  analysis,
-  metrics,
-  activeShot,
-  highlightedBucketId,
-  onToggleBucket,
-  onChangeThreshold,
-  onChangeMinShotSec,
-  onResetManualEdits,
-  onResetDetectionConfig,
-  onChangeShotNote,
-}: InspectorPanelProps): React.JSX.Element {
+/**
+ * Isolated child component subscribing ONLY to the derived integer active shot index
+ * so InspectorPanel never re-renders on every video playback frame.
+ */
+const CurrentShotSection = React.memo(function CurrentShotSection({
+  shots,
+  fps,
+  notes,
+}: CurrentShotSectionProps): React.JSX.Element {
+  const { t } = useTranslation(['inspector', 'common']);
+
+  const activeShotIndex = usePlaybackStore(
+    React.useCallback(
+      (s) => findShotAtTime(shots, s.currentTime)?.index ?? -1,
+      [shots],
+    ),
+  );
+
+  const shotDetailsCollapsed = usePrefsStore((s) => s.inspectorCollapsed.shotDetails);
+  const setInspectorSectionCollapsed = usePrefsStore((s) => s.setInspectorSectionCollapsed);
+  const setShotNote = useAnalysisStore((s) => s.setShotNote);
+  const editingNoteShotIndex = useUIStore((s) => s.editingNoteShotIndex);
+  const setEditingNoteShotIndex = useUIStore((s) => s.setEditingNoteShotIndex);
+
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+
+  const activeShot = React.useMemo(
+    () => (activeShotIndex > 0 ? (shots.find((s) => s.index === activeShotIndex) ?? null) : null),
+    [shots, activeShotIndex],
+  );
+
+  React.useEffect(() => {
+    if (editingNoteShotIndex !== null && activeShot && activeShot.index === editingNoteShotIndex) {
+      requestAnimationFrame(() => {
+        textareaRef.current?.focus();
+      });
+      setEditingNoteShotIndex(null);
+    }
+  }, [editingNoteShotIndex, activeShot, setEditingNoteShotIndex]);
+
+  const safeFps = fps > 0 ? fps : 30;
+  const activeNote = activeShot ? (notes[String(activeShot.index)] ?? '') : '';
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold text-fg-1">
+          {t('inspector:currentShot')}
+        </h3>
+        {activeShot && (
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[12px] font-medium tabular-nums text-fg-2">
+              #{String(activeShot.index).padStart(2, '0')}
+            </span>
+            {activeShot.isManualStart ? (
+              <Badge variant="crimson">{t('inspector:manualTag')}</Badge>
+            ) : activeShot.index === 1 ? (
+              <Badge variant="neutral">{t('inspector:startTag')}</Badge>
+            ) : (
+              <Badge variant="neutral">{t('inspector:autoTag')}</Badge>
+            )}
+          </div>
+        )}
+      </div>
+
+      {activeShot ? (
+        <div className="space-y-3">
+          {/* Primary Timecode & Duration (always visible) */}
+          <div className="flex items-baseline justify-between gap-3 rounded-md bg-surface-2 px-3 py-2.5">
+            <div className="min-w-0">
+              <div className="text-[12px] text-fg-3">{t('inspector:timeRange')}</div>
+              <div className="mt-0.5 truncate font-mono text-[12px] tabular-nums text-fg-1">
+                {formatTimecode(activeShot.startSec, safeFps)}
+                <span className="mx-1 text-fg-3">→</span>
+                {formatTimecode(activeShot.endSec, safeFps)}
+              </div>
+            </div>
+            <div className="shrink-0 text-right">
+              <div className="text-[12px] text-fg-3">{t('inspector:duration')}</div>
+              <div className="mt-0.5 font-mono text-[13px] font-semibold tabular-nums text-fg-1">
+                {formatDuration(activeShot.durationSec)}
+              </div>
+            </div>
+          </div>
+
+          {/* Shot Note */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="cutscope-shot-note"
+              className="block text-[12px] font-medium text-fg-2"
+            >
+              {t('inspector:noteLabel')}
+            </label>
+            <textarea
+              id="cutscope-shot-note"
+              ref={textareaRef}
+              rows={3}
+              value={activeNote}
+              onChange={(e) => setShotNote(activeShot.index, e.target.value)}
+              placeholder={t('inspector:notePlaceholder')}
+              className="w-full resize-y rounded-md border border-line bg-surface-2 px-2.5 py-2 text-[13px] leading-relaxed text-fg-1 placeholder:text-fg-3 select-text focus:border-accent/60 focus:outline-none"
+            />
+          </div>
+
+          {/* Collapsible Frame & Confidence Details */}
+          <CollapsibleSection
+            title={t('inspector:shotDetails')}
+            open={!shotDetailsCollapsed}
+            onOpenChange={(open) => setInspectorSectionCollapsed('shotDetails', !open)}
+          >
+            <div className="space-y-2 rounded-md bg-surface-2 px-3 py-2.5 text-[12px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-fg-3">{t('inspector:frameRange')}</span>
+                <span className="font-mono tabular-nums text-fg-1">
+                  {activeShot.startFrame} → {activeShot.endFrame}{' '}
+                  <span className="text-fg-3">
+                    ({t('common:units.frames', {
+                      count: activeShot.endFrame - activeShot.startFrame + 1,
+                    })})
+                  </span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-fg-3">{t('inspector:confidence')}</span>
+                <span className="font-mono tabular-nums text-fg-1">
+                  {activeShot.isManualStart
+                    ? t('inspector:manualTag')
+                    : activeShot.index === 1
+                      ? t('inspector:startTag')
+                      : `${Math.round(activeShot.boundaryConfidence * 100)}%`}
+                </span>
+              </div>
+            </div>
+          </CollapsibleSection>
+        </div>
+      ) : (
+        <div className="rounded-md bg-surface-2 px-3 py-4 text-center text-[12px] text-fg-3">
+          {t('inspector:emptySelection')}
+        </div>
+      )}
+    </section>
+  );
+});
+
+export function InspectorPanel(): React.JSX.Element {
+  const { t, i18n } = useTranslation(['inspector', 'common', 'timeline']);
+
+  const analysis = useAnalysisStore((s) => s.analysis);
+  const shots = useAnalysisStore((s) => s.shots);
+  const metrics = useAnalysisStore((s) => s.metrics);
+  const highlightedBucketId = useAnalysisStore((s) => s.highlightedBucketId);
+  const toggleHighlightedBucket = useAnalysisStore((s) => s.toggleHighlightedBucket);
+  const updateConfig = useAnalysisStore((s) => s.updateConfig);
+  const beginDocGesture = useAnalysisStore((s) => s.beginDocGesture);
+  const endDocGesture = useAnalysisStore((s) => s.endDocGesture);
+  const resetManualEdits = useAnalysisStore((s) => s.resetManualEdits);
+  const resetConfig = useAnalysisStore((s) => s.resetConfig);
+
+  const inspectorCollapsed = usePrefsStore((s) => s.inspectorCollapsed);
+  const setInspectorSectionCollapsed = usePrefsStore((s) => s.setInspectorSectionCollapsed);
+
+  const [copiedPath, setCopiedPath] = React.useState(false);
+
   const maxBucketRatio = React.useMemo(() => {
+    if (!metrics) return 1;
     let max = 0;
     for (const bucket of metrics.histogram) {
       if (bucket.ratio > max) max = bucket.ratio;
     }
     return max > 0 ? max : 1;
-  }, [metrics.histogram]);
+  }, [metrics]);
+
+  if (!analysis || !metrics) {
+    return (
+      <aside className="flex h-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
+        <div className="flex h-[var(--toolbar-h)] shrink-0 items-center px-[var(--panel-pad)]">
+          <h2 className="text-[13px] font-semibold text-fg-1">{t('inspector:title')}</h2>
+        </div>
+        <div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-fg-3">
+          {t('inspector:emptySelection')}
+        </div>
+      </aside>
+    );
+  }
 
   const addedCount = analysis.manualEdits.addedFrames.length;
   const removedCount = analysis.manualEdits.removedFrames.length;
   const hasManualEdits = addedCount > 0 || removedCount > 0;
-  const isDefaultConfig =
-    Math.abs(analysis.config.threshold - DEFAULT_CUT_CONFIG.threshold) < 1e-4 &&
-    Math.abs(analysis.config.minShotSec - DEFAULT_CUT_CONFIG.minShotSec) < 1e-4;
+  const hasNonDefaultConfig =
+    Math.abs(analysis.config.threshold - DEFAULT_CUT_CONFIG.threshold) > 1e-4 ||
+    Math.abs(analysis.config.minShotSec - DEFAULT_CUT_CONFIG.minShotSec) > 1e-4 ||
+    Math.abs(analysis.config.pacingWindowSec - DEFAULT_CUT_CONFIG.pacingWindowSec) > 1e-4;
 
-  const activeNote = activeShot ? (analysis.notes[String(activeShot.index)] ?? '') : '';
+  const handleCopyPath = async () => {
+    if (!analysis.videoPath) return;
+    try {
+      await navigator.clipboard.writeText(analysis.videoPath);
+      setCopiedPath(true);
+      setTimeout(() => setCopiedPath(false), 1500);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
 
   return (
-    <aside className="flex h-full flex-col bg-[#161618] select-none">
-      {/* Panel Header */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[#2A2A30] px-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA4]">
-          Inspector
-        </span>
-        <span className="font-mono text-[10px] tabular-nums text-[#666670]">
+    <aside className="flex h-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
+      {/* Header */}
+      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 px-[var(--panel-pad)]">
+        <h2 className="text-[13px] font-semibold text-fg-1">{t('inspector:title')}</h2>
+        <span className="font-mono text-[12px] tabular-nums text-fg-3">
           {formatClockDuration(analysis.durationSec)}
         </span>
       </div>
 
       <ScrollArea className="flex-1 min-h-0">
-        <div className="divide-y divide-[#2A2A30]">
-          {/* Section 1: KPI Grid */}
-          <section className="p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA4]">
-                Pacing Metrics
-              </span>
-              <span className="font-mono text-[10px] tabular-nums text-[#666670]">
-                σ {formatDuration(metrics.stdDevSl)}
-              </span>
-            </div>
+        <div className="space-y-[var(--section-gap)] p-[var(--panel-pad)] pt-2">
+          {/* 1. Overview */}
+          <section className="space-y-3">
+            <h3 className="text-[13px] font-semibold text-fg-1">
+              {t('inspector:overview')}
+            </h3>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              {/* Primary emphasized ASL tile */}
-              <div className="rounded-[4px] border border-[#F59E0B]/30 bg-[#1E1E22] px-2.5 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-[#F59E0B]/90">
-                  ASL
-                </div>
-                <div className="mt-0.5 font-mono text-[16px] font-semibold leading-tight tabular-nums text-[#ECECEF]">
+            {/* 3 Hero KPIs — clean typography without heavy card borders */}
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <div title={t('inspector:aslFull')}>
+                <div className="font-mono text-[22px] font-semibold leading-tight tabular-nums text-fg-1">
                   {formatDuration(metrics.asl)}
                 </div>
-              </div>
-
-              <div className="rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] px-2.5 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-[#9A9AA4]">
-                  Median SL
-                </div>
-                <div className="mt-0.5 font-mono text-[16px] font-semibold leading-tight tabular-nums text-[#ECECEF]">
-                  {formatDuration(metrics.medianSl)}
+                <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
+                  {t('inspector:asl')}
                 </div>
               </div>
 
-              <div className="rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] px-2.5 py-1.5">
-                <div className="text-[10px] uppercase tracking-wider text-[#666670]">
-                  Cuts / Min
-                </div>
-                <div className="mt-0.5 font-mono text-[13px] font-medium tabular-nums text-[#ECECEF]">
+              <div title={t('inspector:cpmFull')}>
+                <div className="font-mono text-[22px] font-semibold leading-tight tabular-nums text-fg-1">
                   {metrics.cpm.toFixed(1)}
                 </div>
-              </div>
-
-              <div className="rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] px-2.5 py-1.5">
-                <div className="text-[10px] uppercase tracking-wider text-[#666670]">
-                  Total Shots
-                </div>
-                <div className="mt-0.5 font-mono text-[13px] font-medium tabular-nums text-[#ECECEF]">
-                  {metrics.shotCount}
+                <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
+                  {t('inspector:cpm')}
                 </div>
               </div>
 
-              <div className="rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] px-2.5 py-1.5">
-                <div className="text-[10px] uppercase tracking-wider text-[#666670]">
-                  Shortest
+              <div>
+                <div className="font-mono text-[22px] font-semibold leading-tight tabular-nums text-fg-1">
+                  {formatNumber(metrics.shotCount, i18n.language)}
                 </div>
-                <div className="mt-0.5 font-mono text-[13px] font-medium tabular-nums text-[#ECECEF]">
-                  {formatDuration(metrics.minSl)}
-                </div>
-              </div>
-
-              <div className="rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] px-2.5 py-1.5">
-                <div className="text-[10px] uppercase tracking-wider text-[#666670]">
-                  Longest
-                </div>
-                <div className="mt-0.5 font-mono text-[13px] font-medium tabular-nums text-[#ECECEF]">
-                  {formatDuration(metrics.maxSl)}
+                <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
+                  {t('inspector:shotCount')}
                 </div>
               </div>
             </div>
+
+            <CollapsibleSection
+              title={t('inspector:moreStats')}
+              open={!inspectorCollapsed.moreStats}
+              onOpenChange={(open) => setInspectorSectionCollapsed('moreStats', !open)}
+            >
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 rounded-md bg-surface-2 px-3 py-2.5">
+                <div>
+                  <div className="text-[12px] text-fg-3">{t('inspector:median')}</div>
+                  <div className="font-mono text-[13px] font-medium tabular-nums text-fg-1">
+                    {formatDuration(metrics.medianSl)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-fg-3">{t('inspector:stdDev')}</div>
+                  <div className="font-mono text-[13px] font-medium tabular-nums text-fg-1">
+                    {formatDuration(metrics.stdDevSl)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-fg-3">{t('inspector:shortest')}</div>
+                  <div className="font-mono text-[13px] font-medium tabular-nums text-fg-1">
+                    {formatDuration(metrics.minSl)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-fg-3">{t('inspector:longest')}</div>
+                  <div className="font-mono text-[13px] font-medium tabular-nums text-fg-1">
+                    {formatDuration(metrics.maxSl)}
+                  </div>
+                </div>
+              </div>
+            </CollapsibleSection>
           </section>
 
-          {/* Section 2: Shot Length Distribution Histogram */}
-          <section className="p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA4]">
-                Shot Distribution
-              </span>
-              {highlightedBucketId ? (
+          {/* 2. Duration Distribution */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-fg-1">
+                {t('inspector:durationDistribution')}
+              </h3>
+              {highlightedBucketId && (
                 <button
                   type="button"
-                  onClick={() => onToggleBucket(highlightedBucketId)}
-                  className="inline-flex items-center gap-0.5 rounded-[3px] px-1 py-0.5 text-[10px] text-[#F59E0B] hover:bg-[#F59E0B]/10 cursor-pointer"
+                  onClick={() => toggleHighlightedBucket(highlightedBucketId)}
+                  className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[12px] text-accent transition-colors hover:bg-accent-soft cursor-pointer"
                 >
-                  <X className="h-2.5 w-2.5" />
-                  Clear filter
+                  <X className="h-3 w-3" strokeWidth={1.75} />
+                  <span>{t('common:clear')}</span>
                 </button>
-              ) : (
-                <span className="text-[10px] text-[#666670]">Click to filter</span>
               )}
             </div>
 
@@ -165,34 +338,32 @@ export function InspectorPanel({
                   <button
                     key={bucket.id}
                     type="button"
-                    onClick={() => onToggleBucket(bucket.id)}
+                    onClick={() => toggleHighlightedBucket(bucket.id)}
                     className={cn(
-                      'group flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left transition-colors cursor-pointer',
-                      isSelected
-                        ? 'bg-[#F59E0B]/12 ring-1 ring-inset ring-[#F59E0B]/40'
-                        : 'hover:bg-[#1E1E22]',
+                      'group flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left transition-colors cursor-pointer',
+                      isSelected ? 'bg-accent-soft' : 'hover:bg-surface-2',
                       isDimmed && 'opacity-45 hover:opacity-80',
                     )}
                   >
-                    <span className="w-[52px] shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-[#9A9AA4]">
+                    <span className="min-w-[52px] shrink-0 whitespace-nowrap font-mono text-[12px] tabular-nums text-fg-2">
                       {bucket.label}
                     </span>
 
-                    <div className="relative h-3.5 flex-1 overflow-hidden rounded-[2px] bg-[#121215]">
+                    <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-surface-3">
                       <div
                         className={cn(
-                          'h-full rounded-[2px] transition-all duration-150',
+                          'h-full rounded-full transition-all duration-150',
                           isSelected
-                            ? 'bg-[#F59E0B]'
-                            : 'bg-[#52525C] group-hover:bg-[#71717E]',
+                            ? 'bg-accent'
+                            : 'bg-fg-3/65 group-hover:bg-fg-2',
                         )}
                         style={{ width: `${widthPct}%` }}
                       />
                     </div>
 
-                    <span className="w-14 shrink-0 whitespace-nowrap text-right font-mono text-[10px] tabular-nums text-[#9A9AA4]">
-                      <span className="text-[#ECECEF]">{bucket.count}</span>
-                      <span className="text-[#666670]"> ({pctLabel}%)</span>
+                    <span className="shrink-0 whitespace-nowrap text-right font-mono text-[12px] tabular-nums">
+                      <span className="text-fg-1">{bucket.count}</span>
+                      <span className="ml-1 text-fg-3">{pctLabel}%</span>
                     </span>
                   </button>
                 );
@@ -200,178 +371,203 @@ export function InspectorPanel({
             </div>
           </section>
 
-          {/* Section 3: TransNetV2 Live Cut Detection Controls */}
-          <section className="space-y-3 p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="h-3 w-3 text-[#9A9AA4]" />
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA4]">
-                  TransNetV2 Cuts
-                </span>
-              </div>
-              {!isDefaultConfig && (
-                <button
-                  type="button"
-                  onClick={onResetDetectionConfig}
-                  className="text-[10px] text-[#9A9AA4] hover:text-[#ECECEF] cursor-pointer"
-                >
-                  Defaults
-                </button>
-              )}
-            </div>
+          {/* 3. Current Shot (performance-isolated child) */}
+          <CurrentShotSection
+            shots={shots}
+            fps={analysis.fps}
+            notes={analysis.notes}
+          />
 
-            {/* Cut Threshold */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] text-[#D4D4DC]">Cut Threshold</span>
-                <span className="rounded-[3px] border border-[#2A2A30] bg-[#121215] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#ECECEF]">
-                  {analysis.config.threshold.toFixed(2)}
-                </span>
-              </div>
-              <Slider
-                min={0.1}
-                max={0.9}
-                step={0.01}
-                value={[analysis.config.threshold]}
-                onValueChange={([v]) => {
-                  if (v !== undefined) onChangeThreshold(Number(v.toFixed(2)));
-                }}
-              />
-              <div className="flex justify-between font-mono text-[10px] tabular-nums text-[#666670]">
-                <span>0.10 Sensitive</span>
-                <span>0.90 Strict</span>
-              </div>
-            </div>
-
-            {/* Min Shot Length */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] text-[#D4D4DC]">Min Shot Length</span>
-                <span className="rounded-[3px] border border-[#2A2A30] bg-[#121215] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[#ECECEF]">
-                  {analysis.config.minShotSec.toFixed(2)}s
-                </span>
-              </div>
-              <Slider
-                min={0.1}
-                max={1.0}
-                step={0.05}
-                value={[analysis.config.minShotSec]}
-                onValueChange={([v]) => {
-                  if (v !== undefined) onChangeMinShotSec(Number(v.toFixed(2)));
-                }}
-              />
-            </div>
-
-            {/* Manual Edits Summary */}
-            <div className="flex items-center justify-between rounded-[4px] border border-[#2A2A30] bg-[#121215] px-2.5 py-1.5">
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <Scissors className="h-3 w-3 text-[#666670]" />
-                <span className="font-mono tabular-nums text-[#9A9AA4]">
-                  <span className={addedCount > 0 ? 'text-[#4ADE80]' : 'text-[#666670]'}>
-                    +{addedCount}
+          {/* 4. Detection Parameters (collapsed by default) */}
+          <section>
+            <CollapsibleSection
+              title={t('inspector:detectionParams')}
+              open={!inspectorCollapsed.detectionParams}
+              onOpenChange={(open) => setInspectorSectionCollapsed('detectionParams', !open)}
+              indicator={hasNonDefaultConfig || hasManualEdits}
+              indicatorLabel={t('inspector:modifiedIndicator')}
+              contentClassName="space-y-4 pt-3"
+            >
+              {/* Threshold Slider */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="text-fg-2">{t('inspector:threshold')}</span>
+                  <span className="font-mono tabular-nums text-fg-1">
+                    {analysis.config.threshold.toFixed(2)}
                   </span>
-                  {' / '}
-                  <span className={removedCount > 0 ? 'text-[#E87171]' : 'text-[#666670]'}>
-                    -{removedCount}
-                  </span>
-                  <span className="ml-1 font-sans text-[#666670]">manual</span>
-                </span>
+                </div>
+                <Slider
+                  min={0.1}
+                  max={0.9}
+                  step={0.01}
+                  value={[analysis.config.threshold]}
+                  onPointerDown={() =>
+                    beginDocGesture({ labelKey: 'common:undoAction.threshold' })
+                  }
+                  onValueChange={([v]) => {
+                    if (v !== undefined) {
+                      updateConfig({ threshold: Number(v.toFixed(2)) });
+                    }
+                  }}
+                  onValueCommit={() => endDocGesture()}
+                  onPointerCancel={() => endDocGesture()}
+                />
               </div>
 
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={!hasManualEdits}
-                onClick={onResetManualEdits}
-                className="h-5 px-1.5 text-[10px]"
-              >
-                <RotateCcw className="h-2.5 w-2.5" />
-                Reset Edits
-              </Button>
-            </div>
+              {/* Min Shot Length Slider */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="text-fg-2">{t('inspector:minShot')}</span>
+                  <span className="font-mono tabular-nums text-fg-1">
+                    {analysis.config.minShotSec.toFixed(2)}
+                    {t('common:units.secondsShort')}
+                  </span>
+                </div>
+                <Slider
+                  min={0.1}
+                  max={1.0}
+                  step={0.05}
+                  value={[analysis.config.minShotSec]}
+                  onPointerDown={() =>
+                    beginDocGesture({ labelKey: 'common:undoAction.minShot' })
+                  }
+                  onValueChange={([v]) => {
+                    if (v !== undefined) {
+                      updateConfig({ minShotSec: Number(v.toFixed(2)) });
+                    }
+                  }}
+                  onValueCommit={() => endDocGesture()}
+                  onPointerCancel={() => endDocGesture()}
+                />
+              </div>
+
+              {/* Pacing Window Selector */}
+              <div className="space-y-1.5">
+                <div className="text-[12px] text-fg-2">{t('inspector:pacingWindow')}</div>
+                <div className="grid grid-cols-3 gap-1 rounded-md bg-surface-2 p-1">
+                  {PACING_WINDOWS.map((sec) => {
+                    const active = Math.abs(analysis.config.pacingWindowSec - sec) < 0.01;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => updateConfig({ pacingWindowSec: sec })}
+                        className={cn(
+                          'h-[var(--control-sm)] rounded-sm font-mono text-[12px] tabular-nums transition-colors cursor-pointer',
+                          active
+                            ? 'bg-surface-3 font-medium text-fg-1'
+                            : 'text-fg-2 hover:text-fg-1',
+                        )}
+                      >
+                        {sec}
+                        {t('common:units.secondsShort')}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Manual Edits & Reset Actions */}
+              <div className="space-y-2.5 rounded-md bg-surface-2 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="text-fg-2">{t('inspector:manualEditsSummary')}</span>
+                  <span className="font-mono tabular-nums text-fg-3">
+                    {t('inspector:manualEditsCount', {
+                      added: addedCount,
+                      removed: removedCount,
+                    })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={!hasManualEdits}
+                    onClick={() => resetManualEdits()}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>{t('inspector:resetManualEdits')}</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={!hasNonDefaultConfig}
+                    onClick={() => resetConfig()}
+                  >
+                    <span>{t('inspector:resetConfig')}</span>
+                  </Button>
+                </div>
+              </div>
+            </CollapsibleSection>
           </section>
 
-          {/* Section 4: Active Shot Inspector */}
-          <section className="space-y-2.5 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA4]">
-                Active Shot
-              </span>
-              {activeShot && (
-                <div className="flex items-center gap-1">
-                  <Badge variant="amber" className="font-mono tabular-nums">
-                    #{String(activeShot.index).padStart(2, '0')}
-                  </Badge>
-                  {activeShot.isManualStart ? (
-                    <Badge variant="crimson">Manual</Badge>
-                  ) : activeShot.index === 1 ? (
-                    <Badge variant="neutral">Start</Badge>
-                  ) : (
-                    <Badge variant="neutral" className="font-mono tabular-nums">
-                      {activeShot.boundaryConfidence.toFixed(2)}
-                    </Badge>
-                  )}
+          {/* 5. Source File (collapsed by default) */}
+          <section>
+            <CollapsibleSection
+              title={t('inspector:sourceFile')}
+              open={!inspectorCollapsed.sourceFile}
+              onOpenChange={(open) => setInspectorSectionCollapsed('sourceFile', !open)}
+              contentClassName="pt-2.5"
+            >
+              <div className="space-y-2 rounded-md bg-surface-2 px-3 py-2.5 text-[12px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-fg-3">{t('inspector:resolution')}</span>
+                  <span className="font-mono tabular-nums text-fg-1">
+                    {analysis.width}×{analysis.height}
+                  </span>
                 </div>
-              )}
-            </div>
-
-            {activeShot ? (
-              <>
-                <div className="grid grid-cols-2 gap-1.5 rounded-[4px] border border-[#2A2A30] bg-[#121215] p-2 font-mono text-[11px] tabular-nums">
-                  <div>
-                    <div className="font-sans text-[10px] text-[#666670]">Timecode</div>
-                    <div className="mt-0.5 text-[#ECECEF]">
-                      {formatTimecode(activeShot.startSec, analysis.fps)}
-                      <span className="text-[#666670]"> → </span>
-                      {formatTimecode(activeShot.endSec, analysis.fps)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-sans text-[10px] text-[#666670]">Duration</div>
-                    <div className="mt-0.5 text-[#F59E0B]">
-                      {formatDuration(activeShot.durationSec)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-sans text-[10px] text-[#666670]">Frames</div>
-                    <div className="mt-0.5 text-[#D4D4DC]">
-                      {activeShot.startFrame} → {activeShot.endFrame}
-                      <span className="ml-1 text-[#666670]">
-                        ({activeShot.endFrame - activeShot.startFrame + 1}f)
-                      </span>
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-sans text-[10px] text-[#666670]">Boundary</div>
-                    <div className="mt-0.5 text-[#D4D4DC]">
-                      {activeShot.isManualStart
-                        ? 'Manual'
-                        : activeShot.index === 1
-                          ? 'Intro (0)'
-                          : `Conf ${activeShot.boundaryConfidence.toFixed(2)}`}
-                    </div>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-fg-3">{t('inspector:fps')}</span>
+                  <span className="font-mono tabular-nums text-fg-1">
+                    {formatFps(analysis.fps)}
+                  </span>
                 </div>
-
-                <div className="space-y-1">
-                  <label className="flex items-center gap-1 text-[11px] text-[#9A9AA4]">
-                    <StickyNote className="h-3 w-3 text-[#666670]" />
-                    <span>Shot Notes</span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={activeNote}
-                    onChange={(e) => onChangeShotNote(activeShot.index, e.target.value)}
-                    placeholder="Annotate beat, camera move, SFX hit, or transition…"
-                    className="w-full resize-y rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] p-2 text-[12px] leading-relaxed text-[#ECECEF] placeholder:text-[#666670] select-text focus:border-[#3B82F6] focus:outline-none"
-                  />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-fg-3">{t('inspector:duration')}</span>
+                  <span className="font-mono tabular-nums text-fg-1">
+                    {formatClockDuration(analysis.durationSec)}
+                  </span>
                 </div>
-              </>
-            ) : (
-              <div className="rounded-[4px] border border-[#2A2A30] bg-[#121215] px-3 py-4 text-center text-[11px] text-[#666670]">
-                Select a shot on the timeline or storyboard to inspect details.
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-fg-3">{t('inspector:frames')}</span>
+                  <span className="font-mono tabular-nums text-fg-1">
+                    {formatNumber(analysis.totalFrames, i18n.language)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-fg-3">{t('inspector:audio')}</span>
+                  <span className="text-fg-1">
+                    {analysis.hasAudio ? t('inspector:hasAudio') : t('inspector:noAudio')}
+                  </span>
+                </div>
+                {analysis.videoPath && (
+                  <div className="space-y-1 border-t border-line pt-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-fg-3">{t('inspector:sourcePath')}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyPath()}
+                        aria-label={t('common:copy')}
+                        title={copiedPath ? t('common:copied') : t('common:copy')}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                      >
+                        {copiedPath ? (
+                          <Check className="h-3.5 w-3.5 text-success" strokeWidth={1.75} />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        )}
+                      </button>
+                    </div>
+                    <div
+                      title={analysis.videoPath}
+                      className="truncate font-mono text-[11px] text-fg-2 select-text"
+                    >
+                      {analysis.videoPath}
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </CollapsibleSection>
           </section>
         </div>
       </ScrollArea>

@@ -1,0 +1,229 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { ChevronDown, Layers, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  usePrefsStore,
+  type PacingMetric,
+  type TimelineLaneKey,
+  type TimelinePreset,
+  type VisibleLanes,
+} from '@/state/prefsStore';
+import {
+  LANE_DEFINITIONS,
+  LANE_ORDER,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  NAMED_PRESETS,
+  WINDOW_OPTIONS,
+} from './lanePresets';
+
+export interface TimelineToolbarProps {
+  timelinePreset: TimelinePreset;
+  visibleLanes: VisibleLanes;
+  pacingMetric: PacingMetric;
+  pacingWindowSec: number;
+  zoom: number;
+  onChangePacingWindow: (windowSec: number) => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onZoomFit: () => void;
+}
+
+export const TimelineToolbar = React.memo(function TimelineToolbar({
+  timelinePreset,
+  visibleLanes,
+  pacingMetric,
+  pacingWindowSec,
+  zoom,
+  onChangePacingWindow,
+  onZoomIn,
+  onZoomOut,
+  onZoomFit,
+}: TimelineToolbarProps): React.JSX.Element {
+  const { t } = useTranslation(['timeline', 'menu']);
+
+  const setTimelinePreset = usePrefsStore((s) => s.setTimelinePreset);
+  const toggleLaneVisible = usePrefsStore((s) => s.toggleLaneVisible);
+  const setPacingMetric = usePrefsStore((s) => s.setPacingMetric);
+
+  const activeWindow = Math.round(pacingWindowSec);
+  const zoomPercent = Math.round(zoom * 100);
+
+  return (
+    <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-1 px-3">
+      {/* Left: Focus Preset dropdown, [CPM | ASL] toggle, [Window 5/10/15s] dropdown */}
+      <div className="flex min-w-0 items-center gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={t('timeline:presets.label')}
+              className="inline-flex h-[var(--control-sm)] cursor-pointer items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 text-[12px] font-medium text-fg-1 transition-colors hover:bg-surface-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0 text-fg-2" strokeWidth={1.75} />
+              <span className="truncate">{t(`timeline:presets.${timelinePreset}`)}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-[196px]">
+            <DropdownMenuLabel>{t('timeline:presets.label')}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={timelinePreset}
+              onValueChange={(value) => {
+                if (value !== 'custom') {
+                  setTimelinePreset(value as Exclude<TimelinePreset, 'custom'>);
+                }
+              }}
+            >
+              {NAMED_PRESETS.map((preset) => (
+                <DropdownMenuRadioItem key={preset} value={preset}>
+                  {t(`timeline:presets.${preset}`)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+
+            <DropdownMenuSeparator />
+
+            <DropdownMenuLabel>{t('menu:submenus.lanes')}</DropdownMenuLabel>
+            {LANE_ORDER.map((lane: TimelineLaneKey) => {
+              const def = LANE_DEFINITIONS[lane];
+              const Icon = def.icon;
+              return (
+                <DropdownMenuCheckboxItem
+                  key={lane}
+                  checked={visibleLanes[lane]}
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    toggleLaneVisible(lane);
+                  }}
+                >
+                  <Icon className={`h-3.5 w-3.5 shrink-0 ${def.iconClassName}`} strokeWidth={1.75} />
+                  <span>{t(`timeline:lanes.${lane}`)}</span>
+                </DropdownMenuCheckboxItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {visibleLanes.pacing && (
+          <>
+            {/* [CPM | ASL] Segmented Toggle */}
+            <div
+              role="group"
+              aria-label={t('timeline:lanes.pacing')}
+              className="inline-flex h-[var(--control-sm)] items-center rounded-sm bg-surface-2 p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setPacingMetric('cpm')}
+                className={`inline-flex h-full cursor-pointer items-center rounded-[4px] px-2.5 text-[12px] leading-none transition-colors ${
+                  pacingMetric === 'cpm'
+                    ? 'bg-surface-3 font-medium text-fg-1'
+                    : 'text-fg-3 hover:text-fg-2'
+                }`}
+              >
+                {t('timeline:metric.cpm')}
+              </button>
+              <button
+                type="button"
+                title={t('timeline:metric.asl')}
+                onClick={() => setPacingMetric('asl')}
+                className={`inline-flex h-full cursor-pointer items-center rounded-[4px] px-2.5 text-[12px] leading-none transition-colors ${
+                  pacingMetric === 'asl'
+                    ? 'bg-surface-3 font-medium text-fg-1'
+                    : 'text-fg-3 hover:text-fg-2'
+                }`}
+              >
+                {t('timeline:metric.aslShort')}
+              </button>
+            </div>
+
+            {/* Sliding Window Dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('timeline:windowLabel')}
+                  className="inline-flex h-[var(--control-sm)] cursor-pointer items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 text-[12px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                >
+                  <span className="tabular-nums">
+                    {t('timeline:window', { sec: activeWindow })}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-[144px]">
+                <DropdownMenuLabel>{t('timeline:windowLabel')}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={String(activeWindow)}
+                  onValueChange={(val) => {
+                    const num = Number(val);
+                    if (Number.isFinite(num) && num > 0) {
+                      onChangePacingWindow(num);
+                    }
+                  }}
+                >
+                  {WINDOW_OPTIONS.map((sec) => (
+                    <DropdownMenuRadioItem key={sec} value={String(sec)}>
+                      <span className="tabular-nums">{t('timeline:window', { sec })}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
+      </div>
+
+      {/* Right: [- zoom% +] [Fit] */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="inline-flex h-[var(--control-sm)] items-center rounded-sm bg-surface-2 p-0.5">
+          <button
+            type="button"
+            onClick={onZoomOut}
+            disabled={zoom <= MIN_ZOOM}
+            title={t('timeline:zoomOut')}
+            aria-label={t('timeline:zoomOut')}
+            className="inline-flex h-full w-6 cursor-pointer items-center justify-center rounded-[4px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 disabled:cursor-default disabled:text-fg-disabled"
+          >
+            <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+          <span className="w-11 text-center font-mono text-[11px] tabular-nums text-fg-1">
+            {zoomPercent}%
+          </span>
+          <button
+            type="button"
+            onClick={onZoomIn}
+            disabled={zoom >= MAX_ZOOM}
+            title={t('timeline:zoomIn')}
+            aria-label={t('timeline:zoomIn')}
+            className="inline-flex h-full w-6 cursor-pointer items-center justify-center rounded-[4px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 disabled:cursor-default disabled:text-fg-disabled"
+          >
+            <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onZoomFit}
+          disabled={zoom <= MIN_ZOOM}
+          title={t('timeline:fit')}
+          className="inline-flex h-[var(--control-sm)] cursor-pointer items-center gap-1 rounded-sm bg-surface-2 px-2.5 text-[12px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 disabled:cursor-default disabled:text-fg-disabled"
+        >
+          <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+          <span>{t('timeline:fit')}</span>
+        </button>
+      </div>
+    </div>
+  );
+});

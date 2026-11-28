@@ -1,36 +1,51 @@
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
-  Check,
+  ArrowUpDown,
+  Copy,
+  ExternalLink,
   Film,
+  FolderOpen,
   HardDrive,
+  Loader2,
+  Pencil,
   Search,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import type { AnalysisSummary } from '@shared/types';
-import { formatDuration } from '@shared/analytics';
 import { cn, formatClockDuration, formatRelativeDate } from '@/lib/utils';
-import { getCoverUrl } from '@/lib/api';
+import { getAnalysis, getCoverUrl, getVideoUrl, patchAnalysis } from '@/lib/api';
+import { analysisCache, prefetchAnalysis } from '@/lib/analysisCache';
+import { useAnalysisStore } from '@/state/analysisStore';
+import { useJobsStore, type JobItem } from '@/state/jobsStore';
+import { useUIStore } from '@/state/uiStore';
+import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import { JobListItem } from '@/components/jobs/JobListItem';
 
-type SortMode = 'newest' | 'fastest' | 'longest';
+type SortMode = 'newest' | 'oldest' | 'title' | 'duration' | 'asl';
 
-export interface LibrarySidebarProps {
-  items: AnalysisSummary[];
-  activeId: string | null;
-  loading: boolean;
-  onSelect: (id: string) => void;
-  onDelete: (id: string) => Promise<void> | void;
-  onOpenImport: () => void;
-  onDropVideoFile: (file: File) => void;
-}
-
-const VIDEO_EXT_RE = /\.(mp4|mov|webm|mkv|m4v|avi)$/i;
-
-function isAcceptedVideoFile(file: File): boolean {
-  return file.type.startsWith('video/') || VIDEO_EXT_RE.test(file.name);
-}
+const SORT_OPTIONS: readonly SortMode[] = ['newest', 'oldest', 'title', 'duration', 'asl'];
 
 function CoverThumb({ id, title }: { id: string; title: string }): React.JSX.Element {
   const [failed, setFailed] = React.useState(false);
@@ -41,8 +56,8 @@ function CoverThumb({ id, title }: { id: string; title: string }): React.JSX.Ele
 
   if (failed) {
     return (
-      <div className="flex h-[36px] w-[64px] shrink-0 items-center justify-center rounded-[3px] border border-[#2A2A30] bg-[#121215] text-[#666670]">
-        <Film className="h-3.5 w-3.5" />
+      <div className="flex h-[45px] w-[80px] shrink-0 items-center justify-center rounded-sm bg-surface-2 text-fg-3">
+        <Film className="h-4 w-4" strokeWidth={1.75} />
       </div>
     );
   }
@@ -53,306 +68,570 @@ function CoverThumb({ id, title }: { id: string; title: string }): React.JSX.Ele
       alt={title}
       loading="lazy"
       onError={() => setFailed(true)}
-      className="h-[36px] w-[64px] shrink-0 rounded-[3px] border border-[#2A2A30] bg-[#0E0E10] object-cover"
+      className="h-[45px] w-[80px] shrink-0 rounded-sm bg-surface-2 object-cover"
     />
   );
 }
 
-export function LibrarySidebar({
-  items,
-  activeId,
-  loading,
-  onSelect,
-  onDelete,
-  onOpenImport,
-  onDropVideoFile,
-}: LibrarySidebarProps): React.JSX.Element {
+async function copyText(text: string): Promise<void> {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Ignore clipboard restrictions
+  }
+}
+
+export function LibrarySidebar(): React.JSX.Element {
+  const { t, i18n } = useTranslation(['library', 'menu', 'common']);
+
+  const summaries = useAnalysisStore((s) => s.summaries);
+  const activeId = useAnalysisStore((s) => s.activeId);
+  const pendingId = useAnalysisStore((s) => s.pendingId);
+  const libraryLoading = useAnalysisStore((s) => s.libraryLoading);
+  const newlyCompletedIds = useAnalysisStore((s) => s.newlyCompletedIds);
+  const selectedJobId = useAnalysisStore((s) => s.selectedJobId);
+  const selectAnalysis = useAnalysisStore((s) => s.selectAnalysis);
+  const setSelectedJobId = useAnalysisStore((s) => s.setSelectedJobId);
+  const deleteAnalysisById = useAnalysisStore((s) => s.deleteAnalysisById);
+  const renameAnalysis = useAnalysisStore((s) => s.renameAnalysis);
+  const refreshLibrary = useAnalysisStore((s) => s.refreshLibrary);
+
+  const jobsMap = useJobsStore((s) => s.jobs);
+  const jobOrder = useJobsStore((s) => s.order);
+
+  const librarySearchOpen = useUIStore((s) => s.librarySearchOpen);
+  const librarySearchFocusSeq = useUIStore((s) => s.librarySearchFocusSeq);
+  const setLibrarySearchOpen = useUIStore((s) => s.setLibrarySearchOpen);
+  const openImport = useUIStore((s) => s.openImport);
+
   const [query, setQuery] = React.useState('');
   const [sortBy, setSortBy] = React.useState<SortMode>('newest');
-  const [confirmDeleteId, setConfirmDeleteId] = React.useState<string | null>(null);
-  const [deletingId, setDeletingId] = React.useState<string | null>(null);
-  const [isDragOver, setIsDragOver] = React.useState(false);
+  const [renamingId, setRenamingId] = React.useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = React.useState('');
 
-  const filteredItems = React.useMemo(() => {
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const renameInputRef = React.useRef<HTMLInputElement>(null);
+  const prefetchCancelMapRef = React.useRef<Map<string, () => void>>(new Map());
+
+  React.useEffect(() => {
+    if (librarySearchOpen && librarySearchFocusSeq > 0) {
+      requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      });
+    }
+  }, [librarySearchOpen, librarySearchFocusSeq]);
+
+  React.useEffect(() => {
+    if (renamingId) {
+      requestAnimationFrame(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      });
+    }
+  }, [renamingId]);
+
+  React.useEffect(() => {
+    const cancelMap = prefetchCancelMapRef.current;
+    return () => {
+      for (const cancel of cancelMap.values()) {
+        cancel();
+      }
+      cancelMap.clear();
+    };
+  }, []);
+
+  const summaryIdSet = React.useMemo(
+    () => new Set(summaries.map((item) => item.id)),
+    [summaries],
+  );
+
+  // Pin active/error/cancelled jobs (and any done job not yet reflected in summaries)
+  const pinnedJobs = React.useMemo<JobItem[]>(() => {
+    const list: JobItem[] = [];
+    for (const id of jobOrder) {
+      const job = jobsMap[id];
+      if (!job) continue;
+      if (job.stage === 'done' && job.analysisId && summaryIdSet.has(job.analysisId)) {
+        continue;
+      }
+      list.push(job);
+    }
+    return list;
+  }, [jobOrder, jobsMap, summaryIdSet]);
+
+  const filteredItems = React.useMemo<AnalysisSummary[]>(() => {
     const q = query.trim().toLowerCase();
     const list = q
-      ? items.filter((item) => item.title.toLowerCase().includes(q))
-      : [...items];
+      ? summaries.filter((item) => item.title.toLowerCase().includes(q))
+      : [...summaries];
 
     list.sort((a, b) => {
-      if (sortBy === 'fastest') {
-        const aAsl = a.asl > 0 ? a.asl : Number.POSITIVE_INFINITY;
-        const bAsl = b.asl > 0 ? b.asl : Number.POSITIVE_INFINITY;
-        return aAsl - bAsl;
+      switch (sortBy) {
+        case 'oldest':
+          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        case 'title':
+          return a.title.localeCompare(b.title, i18n.language);
+        case 'duration':
+          return b.durationSec - a.durationSec;
+        case 'asl': {
+          const aAsl = a.asl > 0 ? a.asl : Number.POSITIVE_INFINITY;
+          const bAsl = b.asl > 0 ? b.asl : Number.POSITIVE_INFINITY;
+          return aAsl - bAsl;
+        }
+        case 'newest':
+        default:
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       }
-      if (sortBy === 'longest') {
-        return b.durationSec - a.durationSec;
-      }
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
 
     return list;
-  }, [items, query, sortBy]);
+  }, [summaries, query, sortBy, i18n.language]);
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!isDragOver) setIsDragOver(true);
+  const startRename = (item: AnalysisSummary) => {
+    setRenamingId(item.id);
+    setRenameDraft(item.title);
   };
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-    setIsDragOver(false);
+  const cancelRename = () => {
+    setRenamingId(null);
+    setRenameDraft('');
   };
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-    const file = Array.from(e.dataTransfer.files).find(isAcceptedVideoFile);
-    if (file) {
-      onDropVideoFile(file);
+  const commitRename = async (item: AnalysisSummary) => {
+    const trimmed = renameDraft.trim();
+    setRenamingId(null);
+    setRenameDraft('');
+    if (!trimmed || trimmed === item.title) return;
+
+    if (useAnalysisStore.getState().activeId === item.id) {
+      renameAnalysis(trimmed);
+      return;
+    }
+
+    try {
+      const updated = await patchAnalysis(item.id, { title: trimmed });
+      if (analysisCache.has(item.id)) {
+        analysisCache.set(item.id, updated);
+      }
+      await refreshLibrary();
+    } catch {
+      // Ignore transient rename failure
     }
   };
 
-  const handleConfirmDelete = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    setDeletingId(id);
+  const handleCopySourcePath = async (itemId: string) => {
+    const activeAnalysis = useAnalysisStore.getState().analysis;
+    if (activeAnalysis && activeAnalysis.id === itemId && activeAnalysis.videoPath) {
+      await copyText(activeAnalysis.videoPath);
+      return;
+    }
+    const cached = analysisCache.get(itemId);
+    if (cached?.videoPath) {
+      await copyText(cached.videoPath);
+      return;
+    }
     try {
-      await onDelete(id);
-    } finally {
-      setDeletingId(null);
-      setConfirmDeleteId(null);
+      const detail = await getAnalysis(itemId);
+      analysisCache.set(detail.id, detail);
+      if (detail.videoPath) {
+        await copyText(detail.videoPath);
+      }
+    } catch {
+      // Ignore fetch failure
+    }
+  };
+
+  const handleToggleSearch = () => {
+    if (librarySearchOpen) {
+      setQuery('');
+      setLibrarySearchOpen(false);
+    } else {
+      setLibrarySearchOpen(true);
+      requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+      });
     }
   };
 
   return (
-    <aside
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-      className={cn(
-        'relative flex h-full flex-col bg-[#161618] select-none',
-        isDragOver && 'ring-1 ring-inset ring-[#F59E0B]',
-      )}
-    >
+    <aside className="flex h-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
       {/* Header */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[#2A2A30] px-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA4]">
-          Library
-        </span>
-        <span className="font-mono text-[11px] tabular-nums text-[#666670]">
-          {items.length}
-        </span>
-      </div>
-
-      {/* Search & Sort Controls */}
-      <div className="shrink-0 space-y-2 border-b border-[#2A2A30] p-2">
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-[#666670]" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter trailers..."
-            className="h-7 w-full rounded-[4px] border border-[#2A2A30] bg-[#1E1E22] pl-7 pr-6 text-[12px] text-[#ECECEF] placeholder:text-[#666670] focus:border-[#383840] focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute right-1.5 text-[#666670] hover:text-[#ECECEF] cursor-pointer"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
+      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 px-[var(--panel-pad)]">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h2 className="truncate text-[13px] font-semibold text-fg-1">
+            {t('library:title')}
+          </h2>
+          <span className="font-mono text-[12px] tabular-nums text-fg-3">
+            {t('library:count', { count: summaries.length })}
+          </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-0.5 rounded-[4px] border border-[#2A2A30] bg-[#121215] p-0.5">
-          {(
-            [
-              { id: 'newest', label: 'Newest' },
-              { id: 'fastest', label: 'Fastest ASL' },
-              { id: 'longest', label: 'Longest' },
-            ] as const
-          ).map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => setSortBy(option.id)}
-              className={cn(
-                'rounded-[3px] py-1 text-[10px] font-medium transition-colors cursor-pointer',
-                sortBy === option.id
-                  ? 'bg-[#27272C] text-[#ECECEF]'
-                  : 'text-[#666670] hover:text-[#9A9AA4]',
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={handleToggleSearch}
+            aria-label={t('common:search')}
+            title={t('common:search')}
+            className={cn(
+              'inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm transition-colors cursor-pointer',
+              librarySearchOpen
+                ? 'bg-accent-soft text-accent'
+                : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
+            )}
+          >
+            <Search className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('library:sort.label')}
+                title={t('library:sort.label')}
+                className="inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+              >
+                <ArrowUpDown className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuRadioGroup
+                value={sortBy}
+                onValueChange={(val) => setSortBy(val as SortMode)}
+              >
+                {SORT_OPTIONS.map((mode) => (
+                  <DropdownMenuRadioItem key={mode} value={mode}>
+                    {t(`library:sort.${mode}`)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
-      {/* Analyses List */}
-      <ScrollArea className="flex-1 min-h-0">
-        <div className="space-y-1 p-2">
-          {loading && items.length === 0 ? (
-            <div className="space-y-1.5 py-2">
-              {[0, 1, 2].map((n) => (
-                <div
-                  key={n}
-                  className="h-[52px] animate-pulse rounded-[4px] border border-[#2A2A30]/60 bg-[#1E1E22]/60"
-                />
-              ))}
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="px-2 py-8 text-center">
-              <p className="text-[12px] text-[#9A9AA4]">
-                {items.length === 0 ? 'No trailers analyzed yet' : 'No matching trailers'}
-              </p>
-              <p className="mt-1 text-[11px] text-[#666670]">
-                {items.length === 0
-                  ? 'Drop a video below or click Analyze Trailer.'
-                  : 'Try a different search keyword.'}
-              </p>
-            </div>
-          ) : (
-            filteredItems.map((item) => {
-              const isActive = item.id === activeId;
-              const isConfirming = confirmDeleteId === item.id;
-              const isDeleting = deletingId === item.id;
+      {/* Expandable Search Bar */}
+      {librarySearchOpen && (
+        <div className="shrink-0 px-[var(--panel-pad)] pb-2">
+          <div className="relative flex items-center">
+            <Search
+              className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-fg-3"
+              strokeWidth={1.75}
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (query) {
+                    setQuery('');
+                  } else {
+                    setLibrarySearchOpen(false);
+                  }
+                }
+              }}
+              placeholder={t('library:searchPlaceholder')}
+              className="h-[var(--control-sm)] w-full rounded-sm border border-line bg-surface-2 pl-8 pr-7 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  searchInputRef.current?.focus();
+                }}
+                aria-label={t('common:clear')}
+                className="absolute right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-3 hover:text-fg-1 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
-              return (
-                <div
-                  key={item.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    if (isConfirming) return;
-                    onSelect(item.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      if (!isConfirming) onSelect(item.id);
-                    }
-                  }}
-                  className={cn(
-                    'group relative flex items-center gap-2 rounded-[4px] border px-2 py-1.5 transition-colors cursor-pointer',
-                    isActive
-                      ? 'border-[#383840] bg-[#222228]'
-                      : 'border-transparent bg-transparent hover:border-[#2A2A30] hover:bg-[#1E1E22]',
-                  )}
-                >
-                  {isActive && (
-                    <span className="absolute bottom-1.5 left-0 top-1.5 w-[2px] rounded-r bg-[#F59E0B]" />
-                  )}
-
-                  <CoverThumb id={item.id} title={item.title} />
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={cn(
-                          'truncate text-[12px] font-medium leading-tight',
-                          isActive ? 'text-[#ECECEF]' : 'text-[#D4D4DC]',
-                        )}
-                      >
-                        {item.title}
-                      </span>
-                      {item.sourceType === 'local-path' && (
-                        <HardDrive
-                          className="h-2.5 w-2.5 shrink-0 text-[#666670]"
-                          aria-label="Local path reference"
-                        />
-                      )}
-                    </div>
-
-                    <div className="mt-1 flex items-center gap-1.5 font-mono text-[10px] tabular-nums text-[#9A9AA4]">
-                      <span>{formatClockDuration(item.durationSec)}</span>
-                      <span className="text-[#4A4A54]">·</span>
-                      <span className="text-[#ECECEF]/90">ASL {formatDuration(item.asl)}</span>
-                      <span className="text-[#4A4A54]">·</span>
-                      <span>{Math.round(item.cpm)} cpm</span>
-                    </div>
-
-                    <div className="mt-0.5 flex items-center justify-between text-[10px] text-[#666670]">
-                      <span className="font-mono tabular-nums">{item.shotCount} shots</span>
-                      <span>{formatRelativeDate(item.createdAt)}</span>
-                    </div>
+      {/* List Container with Blank-Area ContextMenu */}
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <ScrollArea className="flex-1 min-h-0">
+            <div className="space-y-3 px-2.5 pb-4 pt-1">
+              {/* Pinned Active/Recent Jobs */}
+              {pinnedJobs.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="px-2 text-[12px] font-medium text-fg-3">
+                    {t('library:processingSection')}
                   </div>
+                  <div className="space-y-1.5">
+                    {pinnedJobs.map((job) => (
+                      <JobListItem
+                        key={job.jobId}
+                        job={job}
+                        selected={selectedJobId === job.jobId}
+                        onSelect={(id) => setSelectedJobId(id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
 
-                  {/* Delete / inline confirmation */}
-                  {isConfirming ? (
+              {/* Completed Analyses */}
+              {libraryLoading && summaries.length === 0 ? (
+                <div className="space-y-1.5 px-1 py-1">
+                  {[0, 1, 2].map((n) => (
                     <div
-                      className="absolute inset-0 flex items-center justify-between gap-2 rounded-[4px] bg-[#1A1A1F]/95 px-2.5 backdrop-blur-[1px]"
-                      onClick={(e) => e.stopPropagation()}
+                      key={n}
+                      className="h-[60px] animate-pulse rounded-md bg-surface-2/70"
+                    />
+                  ))}
+                </div>
+              ) : filteredItems.length === 0 && pinnedJobs.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+                  <div className="space-y-1">
+                    <p className="text-[13px] font-medium text-fg-2">
+                      {summaries.length === 0
+                        ? t('library:empty')
+                        : t('library:emptySearch')}
+                    </p>
+                    {summaries.length === 0 && (
+                      <p className="text-[12px] leading-relaxed text-fg-3">
+                        {t('library:emptyHint')}
+                      </p>
+                    )}
+                  </div>
+                  {summaries.length === 0 && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => openImport('upload')}
                     >
-                      <span className="text-[11px] font-medium text-[#ECECEF]">
-                        Delete analysis?
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          disabled={isDeleting}
-                          onClick={(e) => void handleConfirmDelete(e, item.id)}
-                          className="inline-flex h-6 items-center gap-1 rounded-[3px] border border-[#DC4C4C]/50 bg-[#DC4C4C]/20 px-2 text-[11px] font-medium text-[#FCA5A5] hover:bg-[#DC4C4C]/30 cursor-pointer disabled:opacity-50"
-                        >
-                          <Check className="h-3 w-3" />
-                          Delete
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isDeleting}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setConfirmDeleteId(null);
-                          }}
-                          className="inline-flex h-6 items-center rounded-[3px] border border-[#2A2A30] bg-[#1E1E22] px-1.5 text-[11px] text-[#9A9AA4] hover:text-[#ECECEF] cursor-pointer"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirmDeleteId(item.id);
-                      }}
-                      className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-[3px] bg-[#161618]/90 text-[#666670] opacity-0 transition-opacity hover:bg-[#27272C] hover:text-[#F07171] group-hover:opacity-100 cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                      <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>{t('library:importAction')}</span>
+                    </Button>
                   )}
                 </div>
-              );
-            })
-          )}
-        </div>
-      </ScrollArea>
+              ) : filteredItems.length === 0 ? (
+                query.trim() ? (
+                  <div className="px-4 py-6 text-center text-[12px] text-fg-3">
+                    {t('library:emptySearch')}
+                  </div>
+                ) : null
+              ) : (
+                <div className="space-y-1">
+                  {filteredItems.map((item) => {
+                    const isActive = item.id === activeId && selectedJobId === null;
+                    const isPending = pendingId === item.id;
+                    const isNewlyCompleted = newlyCompletedIds.includes(item.id);
+                    const isRenaming = renamingId === item.id;
 
-      {/* Bottom Drop-Zone Strip */}
-      <div className="shrink-0 border-t border-[#2A2A30] p-2">
-        <button
-          type="button"
-          onClick={onOpenImport}
-          className={cn(
-            'flex w-full items-center justify-center gap-2 rounded-[4px] border border-dashed px-2.5 py-2 text-[11px] transition-colors cursor-pointer',
-            isDragOver
-              ? 'border-[#F59E0B] bg-[#F59E0B]/10 text-[#F59E0B]'
-              : 'border-[#383840] bg-[#121215] text-[#9A9AA4] hover:border-[#52525C] hover:bg-[#1E1E22] hover:text-[#ECECEF]',
-          )}
-        >
-          <Upload className="h-3.5 w-3.5 shrink-0" />
-          <span>{isDragOver ? 'Release video to analyze' : 'Drop trailer or click to import'}</span>
-        </button>
-      </div>
+                    const tooltipText = t('library:tooltipMeta', {
+                      shots: item.shotCount,
+                      date: formatRelativeDate(item.createdAt, i18n.language),
+                    });
+
+                    return (
+                      <ContextMenu key={item.id}>
+                        <ContextMenuTrigger asChild>
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            title={tooltipText}
+                            onClick={() => {
+                              if (isRenaming) return;
+                              void selectAnalysis(item.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (isRenaming) return;
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                void selectAnalysis(item.id);
+                              }
+                            }}
+                            onMouseEnter={() => {
+                              const cancel = prefetchAnalysis(item.id, 150);
+                              prefetchCancelMapRef.current.set(item.id, cancel);
+                            }}
+                            onMouseLeave={() => {
+                              const cancel = prefetchCancelMapRef.current.get(item.id);
+                              if (cancel) {
+                                cancel();
+                                prefetchCancelMapRef.current.delete(item.id);
+                              }
+                            }}
+                            className={cn(
+                              'group relative flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors cursor-pointer',
+                              isActive
+                                ? 'bg-accent-soft'
+                                : 'bg-transparent hover:bg-surface-2',
+                            )}
+                          >
+                            <div className="relative shrink-0">
+                              <CoverThumb id={item.id} title={item.title} />
+                              {isNewlyCompleted && (
+                                <span
+                                  title={t('library:newBadge')}
+                                  aria-label={t('library:newBadge')}
+                                  className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1"
+                                />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                {isRenaming ? (
+                                  <input
+                                    ref={renameInputRef}
+                                    type="text"
+                                    value={renameDraft}
+                                    onChange={(e) => setRenameDraft(e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onBlur={() => void commitRename(item)}
+                                    onKeyDown={(e) => {
+                                      e.stopPropagation();
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void commitRename(item);
+                                      } else if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        cancelRename();
+                                      }
+                                    }}
+                                    className="h-6 w-full rounded-sm border border-accent/60 bg-surface-2 px-1.5 text-[13px] font-medium text-fg-1 focus:outline-none select-text"
+                                  />
+                                ) : (
+                                  <>
+                                    <span
+                                      className={cn(
+                                        'truncate text-[13px] font-medium leading-snug',
+                                        isActive ? 'text-fg-1' : 'text-fg-1/90',
+                                      )}
+                                    >
+                                      {item.title}
+                                    </span>
+                                    {isPending && (
+                                      <Loader2
+                                        className="h-3.5 w-3.5 shrink-0 animate-spin text-accent"
+                                        strokeWidth={1.75}
+                                      />
+                                    )}
+                                    {item.sourceType === 'local-path' && !isPending && (
+                                      <HardDrive
+                                        className="h-3 w-3 shrink-0 text-fg-3"
+                                        strokeWidth={1.75}
+                                      />
+                                    )}
+                                  </>
+                                )}
+                              </div>
+
+                              <div className="mt-1 truncate font-mono text-[12px] tabular-nums leading-snug text-fg-2">
+                                {t('library:itemMeta', {
+                                  duration: formatClockDuration(item.durationSec),
+                                  asl: item.asl.toFixed(1),
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Hover Icon Actions (Rename / Immediate Soft-Delete) */}
+                            {!isRenaming && (
+                              <div
+                                className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-sm bg-surface-1/90 p-0.5 opacity-0 backdrop-blur-[2px] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={t('library:rename')}
+                                  title={t('library:rename')}
+                                  onClick={() => startRename(item)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={t('library:delete')}
+                                  title={t('library:delete')}
+                                  onClick={() => void deleteAnalysisById(item.id)}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </ContextMenuTrigger>
+
+                        <ContextMenuContent>
+                          <ContextMenuItem onSelect={() => void selectAnalysis(item.id)}>
+                            <FolderOpen className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                            <span>{t('menu:context.open')}</span>
+                          </ContextMenuItem>
+                          <ContextMenuItem onSelect={() => startRename(item)}>
+                            <Pencil className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                            <span>{t('menu:context.rename')}</span>
+                          </ContextMenuItem>
+                          <ContextMenuItem onSelect={() => void copyText(item.title)}>
+                            <Copy className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                            <span>{t('menu:context.copyTitle')}</span>
+                          </ContextMenuItem>
+                          <ContextMenuItem onSelect={() => void handleCopySourcePath(item.id)}>
+                            <HardDrive className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                            <span>{t('menu:context.copySourcePath')}</span>
+                          </ContextMenuItem>
+                          <ContextMenuItem
+                            onSelect={() => {
+                              window.open(getVideoUrl(item.id), '_blank', 'noopener,noreferrer');
+                            }}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                            <span>{t('menu:context.openVideoNewTab')}</span>
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem
+                            destructive
+                            onSelect={() => void deleteAnalysisById(item.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>{t('menu:context.delete')}</span>
+                          </ContextMenuItem>
+                        </ContextMenuContent>
+                      </ContextMenu>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+        </ContextMenuTrigger>
+
+        {/* Blank Area ContextMenu */}
+        <ContextMenuContent>
+          <ContextMenuItem onSelect={() => openImport('upload')}>
+            <FolderOpen className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+            <span>{t('menu:context.importVideo')}</span>
+          </ContextMenuItem>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <ArrowUpDown className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+              <span>{t('menu:submenus.sortBy')}</span>
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuRadioGroup
+                value={sortBy}
+                onValueChange={(val) => setSortBy(val as SortMode)}
+              >
+                {SORT_OPTIONS.map((mode) => (
+                  <ContextMenuRadioItem key={mode} value={mode}>
+                    {t(`library:sort.${mode}`)}
+                  </ContextMenuRadioItem>
+                ))}
+              </ContextMenuRadioGroup>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </ContextMenuContent>
+      </ContextMenu>
     </aside>
   );
 }
