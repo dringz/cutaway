@@ -48,18 +48,27 @@ export const RulerLane = React.memo(function RulerLane({
       ))}
 
       {/* Major ticks + 11px Mono tabular-nums labels */}
-      {rulerTicks.majors.map((m, idx) => (
-        <div
-          key={idx}
-          className="pointer-events-none absolute top-0 bottom-0 flex items-end"
-          style={{ left: m.x }}
-        >
-          <div className="h-2.5 w-px bg-fg-3/50" />
-          <span className="mb-1 ml-1 font-mono text-[11px] leading-none tabular-nums text-fg-3">
-            {m.label}
-          </span>
-        </div>
-      ))}
+      {rulerTicks.majors.map((m, idx) => {
+        const nearRightEdge = m.x > trackWidth - 44;
+        return (
+          <div
+            key={idx}
+            className="pointer-events-none absolute top-0 bottom-0 flex items-end"
+            style={{ left: m.x }}
+          >
+            <div className="h-2.5 w-px bg-fg-3/50" />
+            <span
+              className={
+                nearRightEdge
+                  ? 'mb-1 -translate-x-full pr-1.5 font-mono text-[11px] leading-none whitespace-nowrap tabular-nums text-fg-3'
+                  : 'mb-1 ml-1 font-mono text-[11px] leading-none whitespace-nowrap tabular-nums text-fg-3'
+              }
+            >
+              {m.label}
+            </span>
+          </div>
+        );
+      })}
 
       {/* Manual cut triangular markers along ruler bottom edge */}
       {manualCutFrames.map((frame) => {

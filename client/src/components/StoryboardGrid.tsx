@@ -5,6 +5,8 @@ import {
   Download,
   Film,
   Filter,
+  Grid2x2,
+  Grid3x3,
   Image as ImageIcon,
   MessageSquareText,
   Merge,
@@ -13,6 +15,7 @@ import {
   Repeat,
   Scissors,
   SkipForward,
+  Square,
   StickyNote,
   Trash2,
   X,
@@ -333,8 +336,6 @@ const PREVIEW_MODE_ITEMS: ReadonlyArray<{
   { id: 'scrub', icon: Film },
 ];
 
-const DENSITY_ITEMS: readonly StoryboardDensity[] = ['compact', 'normal', 'large'];
-
 export function StoryboardGrid(): React.JSX.Element {
   const { t } = useTranslation(['storyboard', 'common']);
 
@@ -390,9 +391,9 @@ export function StoryboardGrid(): React.JSX.Element {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-1 text-fg-1 select-none">
       {/* Toolbar */}
-      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-3 border-b border-line px-[var(--panel-pad)]">
+      <div className="@container flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-line px-3">
         {/* Left: Preview Mode Icon Segmented Control + Active Filter Clear + Count */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2">
           <div
             role="group"
             aria-label={t('storyboard:previewMode.label')}
@@ -430,9 +431,9 @@ export function StoryboardGrid(): React.JSX.Element {
               type="button"
               onClick={() => setHighlightedBucketId(null)}
               title={t('storyboard:clearFilter')}
-              className="inline-flex h-[var(--control-sm)] shrink-0 items-center gap-1.5 rounded-sm bg-accent-soft px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/20 cursor-pointer"
+              className="inline-flex h-[var(--control-sm)] min-w-0 items-center gap-1 rounded-sm bg-accent-soft px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/20 cursor-pointer"
             >
-              <span>
+              <span className="truncate">
                 {t('storyboard:filterActive', {
                   label: activeBucket.label,
                   count: visibleShots.length,
@@ -443,14 +444,14 @@ export function StoryboardGrid(): React.JSX.Element {
           )}
 
           {!activeBucket && (
-            <span className="shrink-0 font-mono text-[12px] tabular-nums text-fg-3">
+            <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] tabular-nums text-fg-3 @[340px]:inline">
               {t('storyboard:count', { count: shots.length })}
             </span>
           )}
         </div>
 
-        {/* Right: Color by Duration Toggle + 3-Step Density Segmented Control */}
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Right: Color by Duration Toggle + 3-Step Icon Density Segmented Control */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -474,25 +475,37 @@ export function StoryboardGrid(): React.JSX.Element {
           <div
             role="group"
             aria-label={t('storyboard:density.label')}
-            className="inline-flex items-center rounded-md bg-surface-2 p-0.5"
+            className="inline-flex shrink-0 items-center rounded-md bg-surface-2 p-0.5"
           >
-            {DENSITY_ITEMS.map((item) => {
-              const active = density === item;
+            {(
+              [
+                { id: 'compact' as StoryboardDensity, icon: Grid3x3 },
+                { id: 'normal' as StoryboardDensity, icon: Grid2x2 },
+                { id: 'large' as StoryboardDensity, icon: Square },
+              ] as const
+            ).map(({ id, icon: DensityIcon }) => {
+              const active = density === id;
+              const label = t(`storyboard:density.${id}`);
               return (
-                <button
-                  key={item}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setDensity(item)}
-                  className={cn(
-                    'h-[var(--control-sm)] whitespace-nowrap rounded-sm px-2.5 text-[12px] font-medium transition-colors cursor-pointer',
-                    active
-                      ? 'bg-surface-3 text-fg-1'
-                      : 'text-fg-2 hover:text-fg-1',
-                  )}
-                >
-                  {t(`storyboard:density.${item}`)}
-                </button>
+                <Tooltip key={id}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={label}
+                      aria-pressed={active}
+                      onClick={() => setDensity(id)}
+                      className={cn(
+                        'inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm transition-colors cursor-pointer',
+                        active
+                          ? 'bg-surface-3 text-fg-1'
+                          : 'text-fg-2 hover:text-fg-1',
+                      )}
+                    >
+                      <DensityIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
               );
             })}
           </div>

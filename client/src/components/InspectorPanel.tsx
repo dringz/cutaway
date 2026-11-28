@@ -244,31 +244,31 @@ export function InspectorPanel(): React.JSX.Element {
               {t('inspector:overview')}
             </h3>
 
-            {/* 3 Hero KPIs — clean typography without heavy card borders */}
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              <div title={t('inspector:aslFull')}>
-                <div className="font-mono text-[22px] font-semibold leading-tight tabular-nums text-fg-1">
+            {/* 3 Hero KPIs — balanced 3-column row without heavy card borders */}
+            <div className="grid grid-cols-3 gap-2">
+              <div title={t('inspector:aslFull')} className="min-w-0">
+                <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
                   {formatDuration(metrics.asl)}
                 </div>
-                <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
-                  {t('inspector:asl')}
+                <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
+                  ASL
                 </div>
               </div>
 
-              <div title={t('inspector:cpmFull')}>
-                <div className="font-mono text-[22px] font-semibold leading-tight tabular-nums text-fg-1">
+              <div title={t('inspector:cpmFull')} className="min-w-0">
+                <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
                   {metrics.cpm.toFixed(1)}
                 </div>
-                <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
-                  {t('inspector:cpm')}
+                <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
+                  CPM
                 </div>
               </div>
 
-              <div>
-                <div className="font-mono text-[22px] font-semibold leading-tight tabular-nums text-fg-1">
+              <div className="min-w-0">
+                <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
                   {formatNumber(metrics.shotCount, i18n.language)}
                 </div>
-                <div className="mt-0.5 text-[12px] leading-snug text-fg-2">
+                <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
                   {t('inspector:shotCount')}
                 </div>
               </div>

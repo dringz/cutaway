@@ -5,16 +5,12 @@ A local studio workbench for analyzing game trailer editing structure, pacing rh
 ## Features
 
 - **Lightweight Single-Stack TransNetV2 Inference**: Runs `transnetv2.onnx` (~30 MB) directly in Node.js via `onnxruntime-node` + local `ffmpeg` — no Python, PyTorch, or TensorFlow runtime required.
-- **Zero-Re-Inference Live Editing**: Stores full per-frame cut probabilities in SQLite (`node:sqlite`). Adjust detection threshold, minimum shot duration, or manually add/remove cut points and watch ASL, CPM, histograms, and pacing curves recompute instantaneously.
-- **Synced Pacing & Audio Rhythm**: Computes Average Shot Length (ASL), median/min/max/std-dev shot lengths, Cuts Per Minute (CPM), and a 5-bucket duration histogram alongside a zoomable multi-track timeline combining:
-  - **Color & Luminance Barcode** (extracted in the same pass as TransNetV2 decoding)
-  - **Cut Frequency / Rolling ASL Curve** (5s / 10s / 15s sliding window) + **Audio RMS Waveform** + **TransNetV2 Cut Spikes** & draggable threshold line
-  - **Proportional Shot Filmstrip** with WebP frame tiling and interactive cut-seam editing
-- **Scrub-Free Visual Previews**: Dense uniform WebP sprite sheet (`<= 420` frames, `0.25s` floor, center-of-bin `round=near` sampling) enables:
-  - **Scrub Card** storyboard mode (move cursor across any shot card to scrub 7 frames)
-  - **Tri-Frame Strip** mode (`IN | MID | OUT` contact strip per shot)
-  - **Zero-Lag Hover Preview** anywhere on the timeline or pacing curve
-- **Dual Local Import & Persistence**: Upload video files or link local file paths zero-copy (streamed with HTTP `206 Partial Content` Range requests). All analyses, notes, thresholds, and manual edits persist in `./data/cutscope.db`.
+- **Zero-Re-Inference Live Editing & Full Undo/Redo**: Stores full per-frame cut probabilities in SQLite (`node:sqlite`). Adjust detection threshold, minimum shot duration, notes, or manual cuts with gesture-merged Undo/Redo (`Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`) — including undoable soft-delete for Library analyses.
+- **Multi-Lane Canvas Timeline**: Dedicated, resizable lanes (`Ruler`, `Shots`, `Pacing`, `Audio`, `Detection`, `Color Barcode`) with Focus Presets (`Overview`, `Pacing`, `Detection Review`, `All`, `Custom`), LOD shot labels, viewport virtualization, and an isolated amber playhead layer so playback stays silky smooth.
+- **Zero-Flicker Studio Workbench**: Single permanent `<video>` layout tree preserves playback & timecode seamlessly across `Workbench` / `Storyboard` (with draggable floating mini-player) / `Monitor` modes, paired with LRU-cached Stale-While-Revalidate analysis switching.
+- **Desktop-Class Menus & Command System**: Unified command registry powering the TopBar App Menubar, custom context menus on every workspace region, searchable Shortcuts Dialog (`?`), `Ctrl/⌘+K` Command Palette, and CSV/JSON shot-list export.
+- **Background Job Queue & Live Previews**: Non-blocking multi-file import with FIFO server queue (`CUTSCOPE_JOB_CONCURRENCY`), instant cancellation & cleanup, global SSE streaming, and live-developing color barcode + real-time TransNetV2 confidence spikes while analyzing.
+- **Bilingual UI & Density Control**: Built-in English & 简体中文 (`i18next` + `Intl` formatting), self-hosted Geist Sans / Geist Mono typography, and `Comfortable` / `Compact` density modes.
 
 ## Prerequisites
 
@@ -72,8 +68,15 @@ The test suite includes unit tests for the shared analytics engine (`shared/anal
 | `←` / `→` | Step `-1` / `+1` frame |
 | `C` | Toggle manual cut at current frame |
 | `L` | Toggle loop active shot |
+| `Ctrl/⌘ + Z` / `Ctrl/⌘ + Shift + Z` | Undo / Redo (edits & analysis deletion) |
 | `1` / `2` / `3` | Switch layout (`Workbench` / `Storyboard` / `Monitor`) |
-| `Ctrl + Wheel` | Zoom timeline (`1x` – `8x`) |
+| `Ctrl/⌘ + B` / `Ctrl/⌘ + Alt + B` | Toggle Library / Inspector sidebar |
+| `Ctrl/⌘ + O` / `Ctrl/⌘ + Shift + O` | Import video(s) / Analyze local path |
+| `Ctrl/⌘ + F` | Search Library |
+| `Ctrl/⌘ + K` | Open Command Palette |
+| `=` / `-` / `0` or `Ctrl + Wheel` | Zoom timeline in / out / fit |
+| `F2` | Rename current analysis |
+| `?` | Open Keyboard Shortcuts dialog |
 
 ## Project Structure
 

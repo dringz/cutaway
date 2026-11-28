@@ -26,6 +26,7 @@ import { getSpriteFrameResponsiveStyle } from '@/lib/sprite';
 import { cn } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { findShotAtTime, usePlaybackStore } from '@/state/playbackStore';
+import { usePrefsStore } from '@/state/prefsStore';
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -118,22 +119,22 @@ function VideoHud({
       onPointerEnter={() => onHudHoverChange(true)}
       onPointerLeave={() => onHudHoverChange(false)}
       className={cn(
-        'absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-md border border-line-strong bg-app/80 px-3 py-1.5 backdrop-blur-md transition-opacity duration-200',
+        'absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md border border-line-strong bg-app/85 px-2.5 py-1.5 backdrop-blur-md transition-opacity duration-200',
         visible ? 'opacity-100' : 'pointer-events-none opacity-0',
       )}
     >
-      <div className="flex items-center gap-2 text-[12px] leading-none">
-        <span className="font-mono tabular-nums font-medium text-fg-1">
+      <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[12px] leading-none">
+        <span className="shrink-0 whitespace-nowrap font-mono tabular-nums font-medium text-fg-1">
           {t('player:hudShot', { current: activeShotNum, total: totalShotLabel })}
         </span>
         {activeShot && (
-          <span className="font-mono tabular-nums text-fg-2">
+          <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-fg-2">
             {formatDuration(activeShot.durationSec)}
           </span>
         )}
       </div>
 
-      <span className="h-3 w-px bg-line-strong" />
+      <span className="h-3 w-px shrink-0 bg-line-strong" />
 
       <Tooltip>
         <TooltipTrigger asChild>
@@ -143,7 +144,7 @@ function VideoHud({
               e.stopPropagation();
               cycleTimecodeMode();
             }}
-            className="rounded-sm px-1.5 py-0.5 font-mono text-[12px] leading-none tabular-nums text-playhead transition-colors hover:bg-surface-3 cursor-pointer"
+            className="shrink-0 whitespace-nowrap rounded-sm px-1.5 py-0.5 font-mono text-[12px] leading-none tabular-nums text-playhead transition-colors hover:bg-surface-3 cursor-pointer"
           >
             {timeDisplay}
           </button>
@@ -611,6 +612,8 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   const miniPlayerDismissed = usePlaybackStore((s) => s.miniPlayerDismissed);
   const setMiniPlayerPos = usePlaybackStore((s) => s.setMiniPlayerPos);
   const setMiniPlayerDismissed = usePlaybackStore((s) => s.setMiniPlayerDismissed);
+  const showInspector = usePrefsStore((s) => s.showInspector);
+  const inspectorSize = usePrefsStore((s) => s.inspectorSize);
 
   const localVideoRef = React.useRef<HTMLVideoElement | null>(null);
   const miniContainerRef = React.useRef<HTMLDivElement | null>(null);
@@ -817,10 +820,12 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   const isMiniHidden = floatingMini && miniPlayerDismissed;
   const hudVisible = !floatingMini && (!isPlaying || hudPointerActive || hudHovered);
 
+  const defaultMiniRight = showInspector ? Math.round(inspectorSize) + 20 : 16;
+
   const containerStyle: React.CSSProperties | undefined = isMiniVisible
     ? miniPlayerPos
       ? { left: miniPlayerPos.x, top: miniPlayerPos.y, width: MINI_WIDTH }
-      : { right: 16, bottom: 16, width: MINI_WIDTH }
+      : { right: defaultMiniRight, bottom: 16, width: MINI_WIDTH }
     : undefined;
 
   return (
@@ -1016,7 +1021,8 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
         <button
           type="button"
           onClick={() => setMiniPlayerDismissed(false)}
-          className="fixed right-4 bottom-4 z-40 inline-flex h-9 items-center gap-2 rounded-full border border-line-strong bg-surface-2 px-3.5 text-[12px] font-medium text-fg-1 shadow-xl transition-colors hover:bg-surface-3 cursor-pointer"
+          style={{ right: defaultMiniRight }}
+          className="fixed bottom-4 z-40 inline-flex h-9 items-center gap-2 rounded-full border border-line-strong bg-surface-2 px-3.5 text-[12px] font-medium text-fg-1 shadow-xl transition-colors hover:bg-surface-3 cursor-pointer"
         >
           <PictureInPicture2 className="h-4 w-4 text-accent" strokeWidth={1.75} />
           <span>{t('player:restoreMiniPlayer')}</span>
