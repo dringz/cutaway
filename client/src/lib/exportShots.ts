@@ -15,7 +15,7 @@ export function sanitizeFilename(title: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 80);
-  return cleaned || 'cutscope-shots';
+  return cleaned || 'cutaway-shots';
 }
 
 export function buildShotsCsv(analysis: AnalysisDetail, shots: ShotSegment[]): string {

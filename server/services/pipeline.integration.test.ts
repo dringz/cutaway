@@ -11,11 +11,18 @@ import {
   DEFAULT_CUT_CONFIG,
   EMPTY_MANUAL_EDITS,
 } from '../../shared/analytics.js';
-import type { AnalysisDetail, AnalysisJobEvent, ApiErrorResponse } from '../../shared/types.js';
+import type {
+  AnalysisDetail,
+  AnalysisGroup,
+  AnalysisJobEvent,
+  ApiErrorResponse,
+} from '../../shared/types.js';
 import {
   deleteAnalysis,
   getAnalysis,
   getAnalysisDir,
+  getDefaultDbPath,
+  insertAnalysis,
   listAnalyses,
   resetDefaultDb,
   restoreAnalysis,
@@ -23,6 +30,7 @@ import {
 } from '../db.js';
 import { createApp } from '../index.js';
 import { analyzeVideo, subscribeAllJobs } from './analyzer.js';
+import { resolveFfmpegBin, resolveFfprobeBin } from './ffmpeg.js';
 import { jobQueue } from './jobQueue.js';
 import { getModelStatus } from './modelManager.js';
 import { disposeTransNetSession } from './transnetv2.js';
@@ -50,6 +58,8 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
   let tmpRoot = '';
   let videoPath = '';
   let prevDataDir: string | undefined;
+  let prevCutawayDataDir: string | undefined;
+  let prevModelPath: string | undefined;
 
   beforeAll(async () => {
     const status = getModelStatus();
@@ -58,7 +68,12 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
     tmpRoot = path.join(os.tmpdir(), `cutscope-test-${crypto.randomUUID()}`);
     await fsp.mkdir(tmpRoot, { recursive: true });
 
+    prevModelPath = process.env.TRANSNETV2_MODEL_PATH;
+    process.env.TRANSNETV2_MODEL_PATH = status.path;
+
     prevDataDir = process.env.CUTSCOPE_DATA_DIR;
+    prevCutawayDataDir = process.env.CUTAWAY_DATA_DIR;
+    delete process.env.CUTAWAY_DATA_DIR;
     process.env.CUTSCOPE_DATA_DIR = path.join(tmpRoot, 'data');
     resetDefaultDb();
 
@@ -116,6 +131,16 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
       delete process.env.CUTSCOPE_DATA_DIR;
     } else {
       process.env.CUTSCOPE_DATA_DIR = prevDataDir;
+    }
+    if (prevCutawayDataDir === undefined) {
+      delete process.env.CUTAWAY_DATA_DIR;
+    } else {
+      process.env.CUTAWAY_DATA_DIR = prevCutawayDataDir;
+    }
+    if (prevModelPath === undefined) {
+      delete process.env.TRANSNETV2_MODEL_PATH;
+    } else {
+      process.env.TRANSNETV2_MODEL_PATH = prevModelPath;
     }
     if (tmpRoot) {
       await fsp.rm(tmpRoot, { recursive: true, force: true }).catch(() => undefined);
@@ -237,10 +262,16 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
 
     const healthRes = await app.request('/api/health');
     expect(healthRes.status).toBe(200);
-    const healthJson = (await healthRes.json()) as { ok: boolean; ffmpeg: boolean; model: { ready: boolean } };
+    const healthJson = (await healthRes.json()) as {
+      ok: boolean;
+      ffmpeg: boolean;
+      model: { ready: boolean };
+      dataDir?: string;
+    };
     expect(healthJson.ok).toBe(true);
     expect(healthJson.ffmpeg).toBe(true);
     expect(healthJson.model.ready).toBe(true);
+    expect(healthJson.dataDir).toBe(path.resolve(process.env.CUTSCOPE_DATA_DIR!));
 
     const rangeRes = await app.request(`/api/analyses/${detail.id}/video`, {
       headers: { Range: 'bytes=0-1023' },
@@ -524,4 +555,176 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
       await app.request(`/api/analyses/${id}?permanent=true`, { method: 'DELETE' });
     }
   }, 90_000);
+
+  it('supports flat groups CRUD, reordering, batch assignment, and deleting a group preserves its analyses', async () => {
+    const app = createApp();
+
+    const makeFixture = (id: string, title: string): AnalysisDetail => {
+      const now = new Date().toISOString();
+      return {
+        id,
+        title,
+        groupId: null,
+        sourceType: 'local-path',
+        videoPath,
+        durationSec: 9.0,
+        fps: 30,
+        width: 320,
+        height: 180,
+        totalFrames: 270,
+        shotCount: 4,
+        asl: 2.25,
+        cpm: 20,
+        coverTimestampSec: 1.5,
+        hasAudio: true,
+        createdAt: now,
+        updatedAt: now,
+        predictions: new Array(270).fill(0),
+        config: { ...DEFAULT_CUT_CONFIG },
+        manualEdits: { ...EMPTY_MANUAL_EDITS },
+        notes: {},
+        audio: { hasAudio: true, sampleCount: 10, rms: [0.5], peak: [0.8] },
+        barcode: [{ t: 0, r: 10, g: 20, b: 30, luma: 0.1 }],
+        sprite: {
+          url: `/api/analyses/${id}/sprite`,
+          columns: 20,
+          rows: 1,
+          frameWidth: 192,
+          frameHeight: 108,
+          frameCount: 10,
+          intervalSec: 0.25,
+          fps: 4,
+        },
+      };
+    };
+
+    const a1 = insertAnalysis(makeFixture(crypto.randomUUID(), 'Trailer Alpha'));
+    const a2 = insertAnalysis(makeFixture(crypto.randomUUID(), 'Trailer Beta'));
+
+    // Initially empty groups list
+    const initialGroupsRes = await app.request('/api/groups');
+    expect(initialGroupsRes.status).toBe(200);
+    const initialGroups = (await initialGroupsRes.json()) as { items: AnalysisGroup[] };
+    expect(initialGroups.items).toEqual([]);
+
+    // Create two groups
+    const g1Res = await app.request('/api/groups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Action Teasers', color: '#f97316' }),
+    });
+    expect(g1Res.status).toBe(201);
+    const { item: g1 } = (await g1Res.json()) as { item: AnalysisGroup };
+    expect(g1.name).toBe('Action Teasers');
+    expect(g1.color).toBe('#f97316');
+    expect(g1.sortOrder).toBe(0);
+
+    const g2Res = await app.request('/api/groups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Sci-Fi Refs' }),
+    });
+    expect(g2Res.status).toBe(201);
+    const { item: g2 } = (await g2Res.json()) as { item: AnalysisGroup };
+    expect(g2.name).toBe('Sci-Fi Refs');
+    expect(g2.color).toBeNull();
+    expect(g2.sortOrder).toBe(1);
+
+    // Rename & recolor g2
+    const patchG2Res = await app.request(`/api/groups/${g2.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Sci-Fi Trailers', color: '#38bdf8' }),
+    });
+    expect(patchG2Res.status).toBe(200);
+    const { item: patchedG2 } = (await patchG2Res.json()) as { item: AnalysisGroup };
+    expect(patchedG2.name).toBe('Sci-Fi Trailers');
+    expect(patchedG2.color).toBe('#38bdf8');
+
+    // Reorder groups [g2, g1]
+    const reorderRes = await app.request('/api/groups/reorder', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderedIds: [g2.id, g1.id] }),
+    });
+    expect(reorderRes.status).toBe(200);
+    const reordered = (await reorderRes.json()) as { items: AnalysisGroup[] };
+    expect(reordered.items.map((g) => g.id)).toEqual([g2.id, g1.id]);
+    expect(reordered.items.map((g) => g.sortOrder)).toEqual([0, 1]);
+
+    // Assign both analyses to g1 via batch-group
+    const batchRes = await app.request('/api/analyses/batch-group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [a1.id, a2.id], groupId: g1.id }),
+    });
+    expect(batchRes.status).toBe(200);
+    expect(getAnalysis(a1.id)?.groupId).toBe(g1.id);
+    expect(getAnalysis(a2.id)?.groupId).toBe(g1.id);
+
+    // Move a2 to g2 via PATCH /api/analyses/:id
+    const patchA2Res = await app.request(`/api/analyses/${a2.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groupId: g2.id }),
+    });
+    expect(patchA2Res.status).toBe(200);
+    const patchedA2 = (await patchA2Res.json()) as AnalysisDetail;
+    expect(patchedA2.groupId).toBe(g2.id);
+
+    // Delete g1 -> must preserve a1 and reset a1.groupId to null
+    const delG1Res = await app.request(`/api/groups/${g1.id}`, { method: 'DELETE' });
+    expect(delG1Res.status).toBe(200);
+    expect(getAnalysis(a1.id)).not.toBeNull();
+    expect(getAnalysis(a1.id)?.groupId).toBeNull();
+    expect(getAnalysis(a2.id)?.groupId).toBe(g2.id);
+
+    // Batch ungroup a2
+    const ungroupRes = await app.request('/api/analyses/batch-group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [a2.id], groupId: null }),
+    });
+    expect(ungroupRes.status).toBe(200);
+    expect(getAnalysis(a2.id)?.groupId).toBeNull();
+
+    // Clean up
+    await app.request(`/api/groups/${g2.id}`, { method: 'DELETE' });
+    deleteAnalysis(a1.id, true);
+    deleteAnalysis(a2.id, true);
+  });
+
+  it('resolves bundled ffmpeg/ffprobe asar paths and preserves legacy cutscope.db fallback', async () => {
+    const prevFfmpeg = process.env.FFMPEG_PATH;
+    const prevFfprobe = process.env.FFPROBE_PATH;
+    try {
+      process.env.FFMPEG_PATH = 'C:\\App\\resources\\app.asar\\bin\\ffmpeg.exe';
+      process.env.FFPROBE_PATH = '/opt/Cutaway/resources/app.asar/bin/ffprobe';
+      expect(resolveFfmpegBin()).toBe('C:\\App\\resources\\app.asar.unpacked\\bin\\ffmpeg.exe');
+      expect(resolveFfprobeBin()).toBe('/opt/Cutaway/resources/app.asar.unpacked/bin/ffprobe');
+    } finally {
+      if (prevFfmpeg === undefined) delete process.env.FFMPEG_PATH;
+      else process.env.FFMPEG_PATH = prevFfmpeg;
+      if (prevFfprobe === undefined) delete process.env.FFPROBE_PATH;
+      else process.env.FFPROBE_PATH = prevFfprobe;
+    }
+
+    // Legacy cutscope.db fallback check
+    const legacyDir = path.join(tmpRoot, 'legacy-db-check');
+    await fsp.mkdir(legacyDir, { recursive: true });
+    const savedCutaway = process.env.CUTAWAY_DATA_DIR;
+    try {
+      process.env.CUTAWAY_DATA_DIR = legacyDir;
+      expect(path.basename(getDefaultDbPath())).toBe('cutaway.db');
+
+      await fsp.writeFile(path.join(legacyDir, 'cutscope.db'), '');
+      expect(path.basename(getDefaultDbPath())).toBe('cutscope.db');
+
+      await fsp.writeFile(path.join(legacyDir, 'cutaway.db'), '');
+      expect(path.basename(getDefaultDbPath())).toBe('cutaway.db');
+    } finally {
+      if (savedCutaway === undefined) delete process.env.CUTAWAY_DATA_DIR;
+      else process.env.CUTAWAY_DATA_DIR = savedCutaway;
+    }
+  });
 });

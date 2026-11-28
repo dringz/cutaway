@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { ModelStatus } from '../../shared/types.js';
+import { getDataDir } from '../db.js';
 
 const MIN_MODEL_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB sanity threshold
 const FALLBACK_ESTIMATED_SIZE = 30 * 1024 * 1024; // ~30 MB when content-length missing
@@ -29,11 +30,30 @@ const state: DownloadState = {
   listeners: new Set(),
 };
 
+function isValidModelFile(filePath: string): boolean {
+  try {
+    const stat = fs.statSync(filePath);
+    return stat.isFile() && stat.size > MIN_MODEL_SIZE_BYTES;
+  } catch {
+    return false;
+  }
+}
+
 export function getModelPath(): string {
   if (process.env.TRANSNETV2_MODEL_PATH) {
     return path.resolve(process.env.TRANSNETV2_MODEL_PATH);
   }
-  return path.resolve(process.cwd(), 'data', 'models', 'transnetv2.onnx');
+  const dataModelPath = path.join(getDataDir(), 'models', 'transnetv2.onnx');
+  if (isValidModelFile(dataModelPath)) {
+    return dataModelPath;
+  }
+  if (process.env.CUTAWAY_BUNDLED_MODEL_PATH) {
+    const bundledPath = path.resolve(process.env.CUTAWAY_BUNDLED_MODEL_PATH);
+    if (isValidModelFile(bundledPath)) {
+      return bundledPath;
+    }
+  }
+  return dataModelPath;
 }
 
 export function getModelDownloadUrls(): string[] {
@@ -99,7 +119,7 @@ async function downloadFromUrl(url: string, tmpPath: string, label: string): Pro
       redirect: 'follow',
       signal: controller.signal,
       headers: {
-        'User-Agent': 'CutScope/0.1 (TransNetV2 ONNX Downloader)',
+        'User-Agent': 'Cutaway/0.3 (TransNetV2 ONNX Downloader)',
       },
     });
 

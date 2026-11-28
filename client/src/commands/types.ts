@@ -8,10 +8,12 @@ import type {
   TimelinePreset,
   ViewMode,
 } from '@/state/prefsStore';
+import type { AppPage } from '@/state/uiStore';
 
 export type CommandCategory = 'file' | 'edit' | 'view' | 'playback' | 'help';
 
 export interface CommandContext {
+  activePage: AppPage;
   analysis: AnalysisDetail | null;
   activeId: string | null;
   shots: ShotSegment[];

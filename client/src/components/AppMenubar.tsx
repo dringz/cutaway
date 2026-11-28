@@ -26,13 +26,6 @@ import {
 
 const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
 
-const THEME_OPTIONS = [
-  { id: 'paper', labelKey: 'menu:commands.themePaper', bg: '#E2E6EE', surface: '#FAFBFD' },
-  { id: 'mist', labelKey: 'menu:commands.themeMist', bg: '#CCD1DC', surface: '#E4E7EE' },
-  { id: 'graphite', labelKey: 'menu:commands.themeGraphite', bg: '#1B1D22', surface: '#272A31' },
-  { id: 'obsidian', labelKey: 'menu:commands.themeObsidian', bg: '#07080B', surface: '#14161D' },
-] as const;
-
 function translateHistoryAction(
   entry: HistoryEntry | null,
   t: (key: string, params?: Record<string, string | number>) => string,
@@ -51,6 +44,7 @@ export function AppMenubar(): React.JSX.Element {
   const selectAnalysis = useAnalysisStore((s) => s.selectAnalysis);
   const recentAnalysisIds = usePrefsStore((s) => s.recentAnalysisIds);
   const setAboutOpen = useUIStore((s) => s.setAboutOpen);
+  const setActivePage = useUIStore((s) => s.setActivePage);
 
   const recentItems = React.useMemo(() => {
     const byId = new Map(summaries.map((item) => [item.id, item]));
@@ -110,6 +104,7 @@ export function AppMenubar(): React.JSX.Element {
                   <MenubarItem
                     key={item.id}
                     onSelect={() => {
+                      setActivePage('workspace');
                       void selectAnalysis(item.id);
                     }}
                   >
@@ -154,6 +149,13 @@ export function AppMenubar(): React.JSX.Element {
               </MenubarItem>
             </MenubarSubContent>
           </MenubarSub>
+
+          <MenubarSeparator />
+
+          <MenubarItem onSelect={() => executeCommand('nav.settings')}>
+            <span>{t('menu:commands.navSettings')}</span>
+            <MenubarShortcut>{shortcutFor('nav.settings')}</MenubarShortcut>
+          </MenubarItem>
 
           <MenubarSeparator />
 
@@ -309,83 +311,10 @@ export function AppMenubar(): React.JSX.Element {
 
           <MenubarSeparator />
 
-          <MenubarSub>
-            <MenubarSubTrigger inset>{t('menu:submenus.theme')}</MenubarSubTrigger>
-            <MenubarSubContent>
-              <MenubarRadioGroup
-                value={ctx.theme}
-                onValueChange={(value) => {
-                  executeCommand(`view.theme.${value}`);
-                }}
-              >
-                {THEME_OPTIONS.map((opt) => (
-                  <MenubarRadioItem key={opt.id} value={opt.id}>
-                    <span className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-3.5 w-3.5 shrink-0 overflow-hidden rounded-[3px] border border-line-strong"
-                      >
-                        <span className="h-full w-1/2" style={{ backgroundColor: opt.bg }} />
-                        <span className="h-full w-1/2" style={{ backgroundColor: opt.surface }} />
-                      </span>
-                      <span>{t(opt.labelKey)}</span>
-                    </span>
-                  </MenubarRadioItem>
-                ))}
-              </MenubarRadioGroup>
-            </MenubarSubContent>
-          </MenubarSub>
-
-          <MenubarSub>
-            <MenubarSubTrigger inset>{t('menu:submenus.density')}</MenubarSubTrigger>
-            <MenubarSubContent>
-              <MenubarRadioGroup
-                value={ctx.density}
-                onValueChange={(value) => {
-                  executeCommand(`view.density.${value}`);
-                }}
-              >
-                <MenubarRadioItem value="comfortable">
-                  {t('menu:commands.densityComfortable')}
-                </MenubarRadioItem>
-                <MenubarRadioItem value="compact">
-                  {t('menu:commands.densityCompact')}
-                </MenubarRadioItem>
-              </MenubarRadioGroup>
-            </MenubarSubContent>
-          </MenubarSub>
-
-          <MenubarCheckboxItem
-            checked={ctx.pointerCursor}
-            onCheckedChange={() => executeCommand('view.togglePointerCursor')}
-          >
-            <span>{t('menu:commands.togglePointerCursor')}</span>
-          </MenubarCheckboxItem>
-
-          <MenubarSub>
-            <MenubarSubTrigger inset>{t('menu:submenus.language')}</MenubarSubTrigger>
-            <MenubarSubContent>
-              <MenubarRadioGroup
-                value={ctx.language}
-                onValueChange={(value) => {
-                  executeCommand(`view.lang.${value}`);
-                }}
-              >
-                <MenubarRadioItem value="system">
-                  {t('menu:commands.langSystem')}
-                </MenubarRadioItem>
-                <MenubarRadioItem value="zh-CN">
-                  {t('menu:commands.langZhCN')}
-                </MenubarRadioItem>
-                <MenubarRadioItem value="en">
-                  {t('menu:commands.langEn')}
-                </MenubarRadioItem>
-              </MenubarRadioGroup>
-            </MenubarSubContent>
-          </MenubarSub>
-
-          <MenubarSeparator />
-
+          <MenubarItem inset onSelect={() => executeCommand('nav.settings')}>
+            <span>{t('menu:commands.navSettings')}</span>
+            <MenubarShortcut>{shortcutFor('nav.settings')}</MenubarShortcut>
+          </MenubarItem>
           <MenubarItem inset onSelect={() => executeCommand('view.commandPalette')}>
             <span>{t('menu:commands.commandPalette')}</span>
             <MenubarShortcut>{shortcutFor('view.commandPalette')}</MenubarShortcut>

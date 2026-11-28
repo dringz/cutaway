@@ -1,5 +1,6 @@
 import type {
   AnalysisDetail,
+  AnalysisGroup,
   AnalysisJobEvent,
   AnalysisSummary,
   ApiErrorResponse,
@@ -11,6 +12,7 @@ export interface HealthResponse {
   ok: boolean;
   ffmpeg: boolean;
   model: ModelStatus;
+  dataDir?: string;
 }
 
 export class ApiError extends Error {
@@ -71,6 +73,64 @@ export async function listAnalyses(): Promise<AnalysisSummary[]> {
   const res = await fetch('/api/analyses');
   const data = await parseJson<{ items: AnalysisSummary[] }>(res);
   return data.items ?? [];
+}
+
+export async function listGroups(): Promise<AnalysisGroup[]> {
+  const res = await fetch('/api/groups');
+  const data = await parseJson<{ items: AnalysisGroup[] }>(res);
+  return data.items ?? [];
+}
+
+export async function createGroup(name: string, color?: string | null): Promise<AnalysisGroup> {
+  const res = await fetch('/api/groups', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, color: color ?? null }),
+  });
+  const data = await parseJson<{ item: AnalysisGroup }>(res);
+  return data.item;
+}
+
+export async function updateGroup(
+  id: string,
+  patch: { name?: string; color?: string | null; sortOrder?: number },
+): Promise<AnalysisGroup> {
+  const res = await fetch(`/api/groups/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  const data = await parseJson<{ item: AnalysisGroup }>(res);
+  return data.item;
+}
+
+export async function deleteGroup(id: string): Promise<{ ok: boolean }> {
+  const res = await fetch(`/api/groups/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return parseJson<{ ok: boolean }>(res);
+}
+
+export async function reorderGroups(orderedIds: string[]): Promise<AnalysisGroup[]> {
+  const res = await fetch('/api/groups/reorder', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderedIds }),
+  });
+  const data = await parseJson<{ items: AnalysisGroup[] }>(res);
+  return data.items ?? [];
+}
+
+export async function batchAssignGroup(
+  ids: string[],
+  groupId: string | null,
+): Promise<{ ok: boolean }> {
+  const res = await fetch('/api/analyses/batch-group', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids, groupId }),
+  });
+  return parseJson<{ ok: boolean }>(res);
 }
 
 export async function uploadAnalysis(file: File, title?: string): Promise<{ jobId: string }> {

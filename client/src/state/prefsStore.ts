@@ -1,10 +1,20 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { syncElectronTitleBarOverlay } from '@/lib/desktop';
 
 export type LanguagePref = 'system' | 'en' | 'zh-CN';
 export type DensityPref = 'comfortable' | 'compact';
-export type ThemePref = 'paper' | 'mist' | 'graphite' | 'obsidian';
+export type ThemePref =
+  | 'paper'
+  | 'mist'
+  | 'graphite'
+  | 'obsidian'
+  | 'paper-neutral'
+  | 'mist-neutral'
+  | 'graphite-neutral'
+  | 'obsidian-neutral';
 export type ViewMode = 'workbench' | 'storyboard' | 'monitor';
+export type StartupPage = 'workspace' | 'library';
 export type TimelinePreset = 'overview' | 'pacing' | 'review' | 'all' | 'custom';
 export type TimelineLaneKey = 'shots' | 'pacing' | 'audio' | 'detection' | 'color';
 export type VisibleLanes = Record<TimelineLaneKey, boolean>;
@@ -12,6 +22,10 @@ export type LaneHeights = Record<TimelineLaneKey, number>;
 export type PacingMetric = 'cpm' | 'asl';
 export type StoryboardPreviewMode = 'midpoint' | 'start' | 'scrub';
 export type StoryboardDensity = 'compact' | 'normal' | 'large';
+export type TimelineHoverMode = 'anchored' | 'cursor';
+export type TimecodeDisplayMode = 'tc' | 'frames' | 'seconds';
+export type AutoOpenBehavior = 'never' | 'when-idle' | 'always';
+export type LibraryViewMode = 'grid' | 'list';
 
 export interface InspectorCollapsedState {
   moreStats: boolean;
@@ -22,7 +36,8 @@ export interface InspectorCollapsedState {
 
 export type InspectorSectionKey = keyof InspectorCollapsedState;
 
-export const PREFS_STORAGE_KEY = 'cutscope.prefs.v1';
+export const PREFS_STORAGE_KEY = 'cutaway.prefs.v1';
+export const LEGACY_PREFS_STORAGE_KEY = 'cutscope.prefs.v1';
 export const MAX_RECENT_ANALYSES = 8;
 
 export const TIMELINE_PRESET_LANES: Record<Exclude<TimelinePreset, 'custom'>, VisibleLanes> = {
@@ -52,6 +67,7 @@ export interface PrefsData {
   density: DensityPref;
   theme: ThemePref;
   pointerCursor: boolean;
+  startupPage: StartupPage;
   viewMode: ViewMode;
   showLibrary: boolean;
   showInspector: boolean;
@@ -60,12 +76,23 @@ export interface PrefsData {
   inspectorSize: number;
   timelineSize: number;
   timelinePreset: TimelinePreset;
+  timelineHoverMode: TimelineHoverMode;
   visibleLanes: VisibleLanes;
   laneHeights: LaneHeights;
   pacingMetric: PacingMetric;
   storyboardPreviewMode: StoryboardPreviewMode;
   storyboardDensity: StoryboardDensity;
   storyboardColorByDuration: boolean;
+  defaultTimecodeMode: TimecodeDisplayMode;
+  defaultPlaybackRate: number;
+  defaultCutThreshold: number;
+  defaultMinShotSec: number;
+  defaultPacingWindowSec: number;
+  autoOpenOnComplete: AutoOpenBehavior;
+  desktopNotifications: boolean;
+  libraryViewMode: LibraryViewMode;
+  showLibraryPageInspector: boolean;
+  collapsedGroupIds: string[];
   inspectorCollapsed: InspectorCollapsedState;
   recentAnalysisIds: string[];
 }
@@ -76,6 +103,7 @@ export interface PrefsStore extends PrefsData {
   setTheme: (theme: ThemePref) => void;
   setPointerCursor: (enabled: boolean) => void;
   togglePointerCursor: () => void;
+  setStartupPage: (page: StartupPage) => void;
   setViewMode: (viewMode: ViewMode) => void;
   setShowLibrary: (show: boolean) => void;
   toggleLibrary: () => void;
@@ -86,6 +114,7 @@ export interface PrefsStore extends PrefsData {
   setInspectorSize: (size: number) => void;
   setTimelineSize: (size: number) => void;
   setTimelinePreset: (preset: TimelinePreset) => void;
+  setTimelineHoverMode: (mode: TimelineHoverMode) => void;
   setLaneVisible: (lane: TimelineLaneKey, visible: boolean) => void;
   toggleLaneVisible: (lane: TimelineLaneKey) => void;
   setLaneHeight: (lane: TimelineLaneKey, height: number) => void;
@@ -94,6 +123,18 @@ export interface PrefsStore extends PrefsData {
   setStoryboardDensity: (density: StoryboardDensity) => void;
   setStoryboardColorByDuration: (enabled: boolean) => void;
   toggleStoryboardColorByDuration: () => void;
+  setDefaultTimecodeMode: (mode: TimecodeDisplayMode) => void;
+  setDefaultPlaybackRate: (rate: number) => void;
+  setDefaultCutThreshold: (threshold: number) => void;
+  setDefaultMinShotSec: (seconds: number) => void;
+  setDefaultPacingWindowSec: (seconds: number) => void;
+  setAutoOpenOnComplete: (behavior: AutoOpenBehavior) => void;
+  setDesktopNotifications: (enabled: boolean) => void;
+  setLibraryViewMode: (mode: LibraryViewMode) => void;
+  setShowLibraryPageInspector: (show: boolean) => void;
+  toggleLibraryPageInspector: () => void;
+  setCollapsedGroupIds: (ids: string[]) => void;
+  toggleGroupCollapsed: (groupId: string) => void;
   setInspectorSectionCollapsed: (section: InspectorSectionKey, collapsed: boolean) => void;
   toggleInspectorSection: (section: InspectorSectionKey) => void;
   pushRecentAnalysisId: (id: string) => void;
@@ -106,6 +147,7 @@ const DEFAULT_PREFS: PrefsData = {
   density: 'comfortable',
   theme: 'obsidian',
   pointerCursor: false,
+  startupPage: 'workspace',
   viewMode: 'workbench',
   showLibrary: true,
   showInspector: true,
@@ -114,12 +156,23 @@ const DEFAULT_PREFS: PrefsData = {
   inspectorSize: 320,
   timelineSize: 44,
   timelinePreset: 'overview',
+  timelineHoverMode: 'anchored',
   visibleLanes: { ...TIMELINE_PRESET_LANES.overview },
   laneHeights: { ...DEFAULT_LANE_HEIGHTS },
   pacingMetric: 'cpm',
-  storyboardPreviewMode: 'midpoint',
+  storyboardPreviewMode: 'scrub',
   storyboardDensity: 'normal',
   storyboardColorByDuration: false,
+  defaultTimecodeMode: 'tc',
+  defaultPlaybackRate: 1,
+  defaultCutThreshold: 0.5,
+  defaultMinShotSec: 0.25,
+  defaultPacingWindowSec: 10,
+  autoOpenOnComplete: 'when-idle',
+  desktopNotifications: true,
+  libraryViewMode: 'grid',
+  showLibraryPageInspector: true,
+  collapsedGroupIds: [],
   inspectorCollapsed: { ...DEFAULT_INSPECTOR_COLLAPSED },
   recentAnalysisIds: [],
 };
@@ -164,25 +217,51 @@ const noopStorage: StateStorage = {
 
 function getSafeStorage(): StateStorage {
   if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    return window.localStorage;
+    const ls = window.localStorage;
+    return {
+      getItem: (name: string) => {
+        const current = ls.getItem(name);
+        if (current !== null) return current;
+        if (name === PREFS_STORAGE_KEY) {
+          const legacy = ls.getItem(LEGACY_PREFS_STORAGE_KEY);
+          if (legacy !== null) {
+            try {
+              ls.setItem(name, legacy);
+            } catch {
+              // Ignore storage quota errors during migration
+            }
+            return legacy;
+          }
+        }
+        return null;
+      },
+      setItem: (name: string, value: string) => {
+        ls.setItem(name, value);
+      },
+      removeItem: (name: string) => {
+        ls.removeItem(name);
+      },
+    };
   }
   return noopStorage;
 }
 
 export const usePrefsStore = create<PrefsStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...DEFAULT_PREFS,
 
       setLanguage: (language) => set({ language }),
 
       setDensity: (density) => {
         applyDensityToDom(density);
+        syncElectronTitleBarOverlay(get().theme, density);
         set({ density });
       },
 
       setTheme: (theme) => {
         applyThemeToDom(theme);
+        syncElectronTitleBarOverlay(theme, get().density);
         set({ theme });
       },
 
@@ -197,6 +276,8 @@ export const usePrefsStore = create<PrefsStore>()(
           applyPointerCursorToDom(next);
           return { pointerCursor: next };
         }),
+
+      setStartupPage: (startupPage) => set({ startupPage }),
 
       setViewMode: (viewMode) => set({ viewMode }),
 
@@ -221,6 +302,8 @@ export const usePrefsStore = create<PrefsStore>()(
               ? s.visibleLanes
               : { ...TIMELINE_PRESET_LANES[timelinePreset] },
         })),
+
+      setTimelineHoverMode: (timelineHoverMode) => set({ timelineHoverMode }),
 
       setLaneVisible: (lane, visible) =>
         set((s) => {
@@ -256,6 +339,31 @@ export const usePrefsStore = create<PrefsStore>()(
       toggleStoryboardColorByDuration: () =>
         set((s) => ({ storyboardColorByDuration: !s.storyboardColorByDuration })),
 
+      setDefaultTimecodeMode: (defaultTimecodeMode) => set({ defaultTimecodeMode }),
+      setDefaultPlaybackRate: (defaultPlaybackRate) => set({ defaultPlaybackRate }),
+      setDefaultCutThreshold: (defaultCutThreshold) =>
+        set({ defaultCutThreshold: Math.max(0.05, Math.min(0.95, defaultCutThreshold)) }),
+      setDefaultMinShotSec: (defaultMinShotSec) =>
+        set({ defaultMinShotSec: Math.max(0.05, Math.min(5, defaultMinShotSec)) }),
+      setDefaultPacingWindowSec: (defaultPacingWindowSec) =>
+        set({ defaultPacingWindowSec: Math.max(2, Math.min(60, defaultPacingWindowSec)) }),
+      setAutoOpenOnComplete: (autoOpenOnComplete) => set({ autoOpenOnComplete }),
+      setDesktopNotifications: (desktopNotifications) => set({ desktopNotifications }),
+      setLibraryViewMode: (libraryViewMode) => set({ libraryViewMode }),
+      setShowLibraryPageInspector: (showLibraryPageInspector) => set({ showLibraryPageInspector }),
+      toggleLibraryPageInspector: () =>
+        set((s) => ({ showLibraryPageInspector: !s.showLibraryPageInspector })),
+      setCollapsedGroupIds: (collapsedGroupIds) => set({ collapsedGroupIds }),
+      toggleGroupCollapsed: (groupId) =>
+        set((s) => {
+          const exists = s.collapsedGroupIds.includes(groupId);
+          return {
+            collapsedGroupIds: exists
+              ? s.collapsedGroupIds.filter((id) => id !== groupId)
+              : [...s.collapsedGroupIds, groupId],
+          };
+        }),
+
       setInspectorSectionCollapsed: (section, collapsed) =>
         set((s) => ({
           inspectorCollapsed: {
@@ -290,10 +398,12 @@ export const usePrefsStore = create<PrefsStore>()(
         applyDensityToDom(DEFAULT_PREFS.density);
         applyThemeToDom(DEFAULT_PREFS.theme);
         applyPointerCursorToDom(DEFAULT_PREFS.pointerCursor);
+        syncElectronTitleBarOverlay(DEFAULT_PREFS.theme, DEFAULT_PREFS.density);
         set({
           ...DEFAULT_PREFS,
           visibleLanes: { ...TIMELINE_PRESET_LANES.overview },
           laneHeights: { ...DEFAULT_LANE_HEIGHTS },
+          collapsedGroupIds: [],
           inspectorCollapsed: { ...DEFAULT_INSPECTOR_COLLAPSED },
           recentAnalysisIds: [],
         });
@@ -307,6 +417,7 @@ export const usePrefsStore = create<PrefsStore>()(
         density: state.density,
         theme: state.theme,
         pointerCursor: state.pointerCursor,
+        startupPage: state.startupPage,
         viewMode: state.viewMode,
         showLibrary: state.showLibrary,
         showInspector: state.showInspector,
@@ -315,12 +426,23 @@ export const usePrefsStore = create<PrefsStore>()(
         inspectorSize: state.inspectorSize,
         timelineSize: state.timelineSize,
         timelinePreset: state.timelinePreset,
+        timelineHoverMode: state.timelineHoverMode,
         visibleLanes: state.visibleLanes,
         laneHeights: state.laneHeights,
         pacingMetric: state.pacingMetric,
         storyboardPreviewMode: state.storyboardPreviewMode,
         storyboardDensity: state.storyboardDensity,
         storyboardColorByDuration: state.storyboardColorByDuration,
+        defaultTimecodeMode: state.defaultTimecodeMode,
+        defaultPlaybackRate: state.defaultPlaybackRate,
+        defaultCutThreshold: state.defaultCutThreshold,
+        defaultMinShotSec: state.defaultMinShotSec,
+        defaultPacingWindowSec: state.defaultPacingWindowSec,
+        autoOpenOnComplete: state.autoOpenOnComplete,
+        desktopNotifications: state.desktopNotifications,
+        libraryViewMode: state.libraryViewMode,
+        showLibraryPageInspector: state.showLibraryPageInspector,
+        collapsedGroupIds: state.collapsedGroupIds,
         inspectorCollapsed: state.inspectorCollapsed,
         recentAnalysisIds: state.recentAnalysisIds,
       }),
@@ -329,6 +451,7 @@ export const usePrefsStore = create<PrefsStore>()(
           applyDensityToDom(state.density);
           applyThemeToDom(state.theme);
           applyPointerCursorToDom(state.pointerCursor);
+          syncElectronTitleBarOverlay(state.theme, state.density);
         }
       },
     },

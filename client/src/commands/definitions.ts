@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   ChevronRight,
+  Clapperboard,
   Columns2,
   Command as CommandIcon,
   FileJson,
@@ -25,6 +26,7 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  Settings,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -54,6 +56,7 @@ export function getCommandContext(): CommandContext {
   const activeId = analysisState.activeId;
 
   return {
+    activePage: uiState.activePage,
     analysis: analysisState.analysis,
     activeId,
     shots: analysisState.shots,
@@ -189,7 +192,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.toggleCut',
     icon: Scissors,
     shortcut: 'C',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: (ctx) => {
       if (!ctx.analysis) return;
       const frame = Math.round(ctx.currentTime * ctx.analysis.fps);
@@ -224,13 +227,50 @@ export const COMMANDS: readonly Command[] = [
     },
   },
 
-  // View
+  // Navigation & View
+  {
+    id: 'nav.workspace',
+    category: 'view',
+    titleKey: 'menu:commands.navWorkspace',
+    icon: Clapperboard,
+    shortcut: 'Mod+1',
+    allowInInput: true,
+    checked: (ctx) => ctx.activePage === 'workspace',
+    run: () => {
+      useUIStore.getState().setActivePage('workspace');
+    },
+  },
+  {
+    id: 'nav.library',
+    category: 'view',
+    titleKey: 'menu:commands.navLibrary',
+    icon: LayoutGrid,
+    shortcut: 'Mod+2',
+    allowInInput: true,
+    checked: (ctx) => ctx.activePage === 'library',
+    run: () => {
+      useUIStore.getState().setActivePage('library');
+    },
+  },
+  {
+    id: 'nav.settings',
+    category: 'view',
+    titleKey: 'menu:commands.navSettings',
+    icon: Settings,
+    shortcut: 'Mod+,',
+    allowInInput: true,
+    checked: (ctx) => ctx.activePage === 'settings',
+    run: () => {
+      useUIStore.getState().toggleSettingsPage();
+    },
+  },
   {
     id: 'view.mode.workbench',
     category: 'view',
     titleKey: 'menu:commands.modeWorkbench',
     icon: Columns2,
     shortcut: '1',
+    when: (ctx) => ctx.activePage === 'workspace',
     checked: (ctx) => ctx.viewMode === 'workbench',
     run: () => {
       usePrefsStore.getState().setViewMode('workbench');
@@ -242,6 +282,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.modeStoryboard',
     icon: LayoutGrid,
     shortcut: '2',
+    when: (ctx) => ctx.activePage === 'workspace',
     checked: (ctx) => ctx.viewMode === 'storyboard',
     run: () => {
       usePrefsStore.getState().setViewMode('storyboard');
@@ -253,6 +294,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.modeMonitor',
     icon: Monitor,
     shortcut: '3',
+    when: (ctx) => ctx.activePage === 'workspace',
     checked: (ctx) => ctx.viewMode === 'monitor',
     run: () => {
       usePrefsStore.getState().setViewMode('monitor');
@@ -265,6 +307,7 @@ export const COMMANDS: readonly Command[] = [
     icon: PanelLeft,
     shortcut: 'Mod+B',
     allowInInput: true,
+    when: (ctx) => ctx.activePage === 'workspace',
     checked: (ctx) => ctx.showLibrary,
     run: () => {
       usePrefsStore.getState().toggleLibrary();
@@ -277,6 +320,7 @@ export const COMMANDS: readonly Command[] = [
     icon: PanelRight,
     shortcut: 'Mod+Alt+B',
     allowInInput: true,
+    when: (ctx) => ctx.activePage === 'workspace',
     checked: (ctx) => ctx.showInspector,
     run: () => {
       usePrefsStore.getState().toggleInspector();
@@ -289,6 +333,7 @@ export const COMMANDS: readonly Command[] = [
     icon: Search,
     shortcut: 'Mod+F',
     allowInInput: true,
+    when: (ctx) => ctx.activePage === 'workspace',
     run: () => {
       const prefs = usePrefsStore.getState();
       if (!prefs.showLibrary) {
@@ -340,7 +385,7 @@ export const COMMANDS: readonly Command[] = [
     icon: ZoomIn,
     shortcut: '=',
     altShortcuts: ['+'],
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: () => {
       useUIStore.getState().dispatchTimelineZoom({ type: 'in' });
     },
@@ -351,7 +396,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.timelineZoomOut',
     icon: ZoomOut,
     shortcut: '-',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: () => {
       useUIStore.getState().dispatchTimelineZoom({ type: 'out' });
     },
@@ -362,7 +407,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.timelineZoomFit',
     icon: Maximize2,
     shortcut: '0',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: () => {
       useUIStore.getState().dispatchTimelineZoom({ type: 'fit' });
     },
@@ -426,6 +471,46 @@ export const COMMANDS: readonly Command[] = [
     },
   },
   {
+    id: 'view.theme.paper-neutral',
+    category: 'view',
+    titleKey: 'menu:commands.themePaperNeutral',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'paper-neutral',
+    run: () => {
+      usePrefsStore.getState().setTheme('paper-neutral');
+    },
+  },
+  {
+    id: 'view.theme.mist-neutral',
+    category: 'view',
+    titleKey: 'menu:commands.themeMistNeutral',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'mist-neutral',
+    run: () => {
+      usePrefsStore.getState().setTheme('mist-neutral');
+    },
+  },
+  {
+    id: 'view.theme.graphite-neutral',
+    category: 'view',
+    titleKey: 'menu:commands.themeGraphiteNeutral',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'graphite-neutral',
+    run: () => {
+      usePrefsStore.getState().setTheme('graphite-neutral');
+    },
+  },
+  {
+    id: 'view.theme.obsidian-neutral',
+    category: 'view',
+    titleKey: 'menu:commands.themeObsidianNeutral',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'obsidian-neutral',
+    run: () => {
+      usePrefsStore.getState().setTheme('obsidian-neutral');
+    },
+  },
+  {
     id: 'view.togglePointerCursor',
     category: 'view',
     titleKey: 'menu:commands.togglePointerCursor',
@@ -485,7 +570,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.playbackToggle',
     icon: Play,
     shortcut: 'Space',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: () => {
       usePlaybackStore.getState().togglePlay();
     },
@@ -496,7 +581,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.prevCut',
     icon: SkipBack,
     shortcut: '[',
-    when: (ctx) => ctx.analysis !== null && ctx.shots.length > 0,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null && ctx.shots.length > 0,
     run: (ctx) => {
       usePlaybackStore.getState().jumpCut(-1, ctx.shots);
     },
@@ -507,7 +592,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.nextCut',
     icon: SkipForward,
     shortcut: ']',
-    when: (ctx) => ctx.analysis !== null && ctx.shots.length > 0,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null && ctx.shots.length > 0,
     run: (ctx) => {
       usePlaybackStore.getState().jumpCut(1, ctx.shots);
     },
@@ -518,7 +603,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.stepBack',
     icon: ChevronLeft,
     shortcut: 'ArrowLeft',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: (ctx) => {
       if (!ctx.analysis) return;
       usePlaybackStore.getState().stepFrame(-1, ctx.analysis.fps, ctx.analysis.durationSec);
@@ -530,7 +615,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.stepForward',
     icon: ChevronRight,
     shortcut: 'ArrowRight',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: (ctx) => {
       if (!ctx.analysis) return;
       usePlaybackStore.getState().stepFrame(1, ctx.analysis.fps, ctx.analysis.durationSec);
@@ -542,7 +627,7 @@ export const COMMANDS: readonly Command[] = [
     titleKey: 'menu:commands.toggleLoop',
     icon: Repeat,
     shortcut: 'L',
-    when: (ctx) => ctx.analysis !== null,
+    when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     checked: (ctx) => ctx.loopActiveShot,
     run: () => {
       usePlaybackStore.getState().toggleLoop();

@@ -13,6 +13,7 @@
   "titlePlaceholder": "Defaults to file name",
   "pathLabel": "Local video file path",
   "pathPlaceholder": "/path/to/trailer.mp4",
+  "browse": "Browse…",
   "startAnalysis": "Start Analysis",
   "enqueueCount_one": "Queue {{count}} Analysis",
   "enqueueCount_other": "Queue {{count}} Analyses",

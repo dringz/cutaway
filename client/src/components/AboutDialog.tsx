@@ -1,19 +1,20 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, CheckCircle2, Download, Loader2 } from 'lucide-react';
+import { getDesktopBridge } from '@/lib/desktop';
 import { formatBytes } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { useUIStore } from '@/state/uiStore';
+import { CutawayAppIcon, CutawayWordmark } from '@/components/brand/CutawayBrand';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const APP_VERSION = '0.2.0';
+const FALLBACK_APP_VERSION = '0.2.0';
 
 export function AboutDialog(): React.JSX.Element {
   const { t } = useTranslation(['menu', 'common']);
@@ -25,9 +26,22 @@ export function AboutDialog(): React.JSX.Element {
   const fetchHealth = useAnalysisStore((s) => s.fetchHealth);
   const triggerModelDownload = useAnalysisStore((s) => s.triggerModelDownload);
 
+  const [appVersion, setAppVersion] = React.useState(FALLBACK_APP_VERSION);
+
   React.useEffect(() => {
-    if (open) {
-      void fetchHealth();
+    if (!open) return;
+    void fetchHealth();
+    const bridge = getDesktopBridge();
+    if (bridge?.getAppVersion) {
+      Promise.resolve(bridge.getAppVersion())
+        .then((version) => {
+          if (typeof version === 'string' && version.trim()) {
+            setAppVersion(version.trim());
+          }
+        })
+        .catch(() => {
+          // Keep fallback version
+        });
     }
   }, [open, fetchHealth]);
 
@@ -35,72 +49,40 @@ export function AboutDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-[460px]">
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-2 border border-line-strong">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 18 18"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect
-                  x="1.5"
-                  y="2.5"
-                  width="15"
-                  height="13"
-                  rx="2"
-                  className="stroke-fg-1"
-                  strokeWidth="1.25"
-                />
-                <line
-                  x1="9"
-                  y1="1.5"
-                  x2="9"
-                  y2="16.5"
-                  className="stroke-playhead"
-                  strokeWidth="1.5"
-                />
-                <rect
-                  x="3.5"
-                  y="5.5"
-                  width="3.2"
-                  height="7"
-                  rx="0.5"
-                  className="fill-fg-2/45"
-                />
-                <rect
-                  x="11.3"
-                  y="5.5"
-                  width="3.2"
-                  height="7"
-                  rx="0.5"
-                  className="fill-fg-1/85"
-                />
-              </svg>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <DialogTitle>{t('menu:about.title')}</DialogTitle>
-                <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-fg-2">
-                  {t('menu:about.version', { version: APP_VERSION })}
-                </span>
-              </div>
-              <DialogDescription className="mt-0.5">
-                {t('menu:about.description')}
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
+      <DialogContent className="w-[440px] max-w-[92vw] overflow-hidden p-0">
+        <DialogTitle className="sr-only">{t('menu:about.title')}</DialogTitle>
+        <DialogDescription className="sr-only">{t('menu:about.tagline')}</DialogDescription>
 
-        <div className="mt-5 space-y-3">
-          <h3 className="text-[13px] font-semibold text-fg-2">
+        {/* Hero Brand Banner */}
+        <div className="relative flex flex-col items-center overflow-hidden px-6 pb-5 pt-7 text-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-16 left-1/2 h-40 w-64 -translate-x-1/2 rounded-full bg-accent/18 blur-3xl"
+          />
+
+          <div className="relative mb-4">
+            <CutawayAppIcon className="h-16 w-16 rounded-2xl shadow-lg ring-1 ring-line-strong" />
+          </div>
+
+          <div className="relative flex items-center gap-2.5">
+            <CutawayWordmark className="h-[22px] w-auto text-fg-1" />
+            <span className="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-fg-2">
+              {t('menu:about.version', { version: appVersion })}
+            </span>
+          </div>
+
+          <p className="relative mt-2.5 max-w-[320px] text-[13px] leading-relaxed text-fg-2">
+            {t('menu:about.tagline')}
+          </p>
+        </div>
+
+        {/* Runtime Status */}
+        <div className="space-y-2.5 border-t border-line px-6 py-4">
+          <h3 className="text-[12px] font-semibold tracking-wide text-fg-3">
             {t('menu:about.runtimeTitle')}
           </h3>
 
-          <div className="space-y-3 rounded-md bg-surface-2 p-3.5">
+          <div className="space-y-3 rounded-md border border-line bg-surface-2/70 p-3.5">
             {/* FFmpeg Row */}
             <div className="flex items-center justify-between gap-3 text-[13px]">
               <span className="text-fg-2">{t('menu:about.ffmpeg')}</span>
@@ -133,7 +115,7 @@ export function AboutDialog(): React.JSX.Element {
                     <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                     <span>{t('menu:about.modelReady')}</span>
                     {modelStatus.sizeBytes ? (
-                      <span className="font-mono text-[12px] text-fg-3 tabular-nums">
+                      <span className="font-mono text-[12px] tabular-nums text-fg-3">
                         ({formatBytes(modelStatus.sizeBytes)})
                       </span>
                     ) : null}
@@ -175,7 +157,7 @@ export function AboutDialog(): React.JSX.Element {
                 <div className="flex items-baseline justify-between gap-3 pt-1 text-[12px]">
                   <span className="shrink-0 text-fg-3">{t('menu:about.modelPath')}</span>
                   <span
-                    className="truncate font-mono text-[11px] text-fg-2"
+                    className="truncate font-mono text-[11px] text-fg-2 select-text"
                     title={modelStatus.path}
                   >
                     {modelStatus.path}
@@ -184,6 +166,11 @@ export function AboutDialog(): React.JSX.Element {
               )}
             </div>
           </div>
+        </div>
+
+        {/* Stack Footer */}
+        <div className="border-t border-line bg-surface-2/40 px-6 py-3 text-center font-mono text-[11px] text-fg-3">
+          {t('menu:about.stack')}
         </div>
       </DialogContent>
     </Dialog>

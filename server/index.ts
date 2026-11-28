@@ -6,6 +6,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { getDb } from './db.js';
 import { createApiRoutes } from './routes/analyses.js';
+import { createGroupRoutes } from './routes/groups.js';
 import { createJobRoutes } from './routes/jobs.js';
 
 const STATIC_MIME: Record<string, string> = {
@@ -25,16 +26,26 @@ const STATIC_MIME: Record<string, string> = {
   '.map': 'application/json; charset=utf-8',
 };
 
+export interface StartedServer {
+  server: ReturnType<typeof serve>;
+  port: number;
+  host: string;
+  close: () => Promise<void>;
+}
+
 export function createApp(): Hono {
   // Ensure SQLite database and data directory are initialized
   getDb();
 
   const app = new Hono();
   app.route('/api', createApiRoutes());
+  app.route('/api', createGroupRoutes());
   app.route('/api', createJobRoutes());
 
-  // Production static asset serving & SPA fallback when dist/client/index.html exists
-  const clientDistDir = path.resolve(process.cwd(), 'dist', 'client');
+  // Production static asset serving & SPA fallback when client dist index.html exists
+  const clientDistDir = process.env.CUTAWAY_CLIENT_DIST_DIR
+    ? path.resolve(process.env.CUTAWAY_CLIENT_DIST_DIR)
+    : path.resolve(process.cwd(), 'dist', 'client');
   const indexHtmlPath = path.join(clientDistDir, 'index.html');
 
   app.get('*', async (c, next) => {
@@ -84,23 +95,50 @@ export function createApp(): Hono {
   return app;
 }
 
+export function startServer(
+  options: { host?: string; port?: number } = {},
+): Promise<StartedServer> {
+  const host = options.host ?? process.env.HOST ?? '127.0.0.1';
+  const port = options.port ?? Number(process.env.PORT ?? 3179);
+  const app = createApp();
+
+  return new Promise<StartedServer>((resolve, reject) => {
+    const onError = (err: Error) => {
+      reject(err);
+    };
+
+    const server = serve(
+      {
+        fetch: app.fetch,
+        hostname: host,
+        port,
+      },
+      (info) => {
+        server.off('error', onError);
+        console.log(`[cutaway] Server listening on http://${info.address}:${info.port}`);
+        resolve({
+          server,
+          port: info.port,
+          host: info.address,
+          close: () =>
+            new Promise<void>((res, rej) => {
+              server.close((err) => (err ? rej(err) : res()));
+            }),
+        });
+      },
+    );
+
+    server.once('error', onError);
+  });
+}
+
 const isMainModule =
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMainModule && !process.env.VITEST) {
-  const host = process.env.HOST || '127.0.0.1';
-  const port = Number(process.env.PORT || 3179);
-  const app = createApp();
-
-  serve(
-    {
-      fetch: app.fetch,
-      hostname: host,
-      port,
-    },
-    (info) => {
-      console.log(`[cutscope] Server listening on http://${info.address}:${info.port}`);
-    },
-  );
+  void startServer().catch((err) => {
+    console.error('[cutaway] Failed to start server:', err);
+    process.exit(1);
+  });
 }

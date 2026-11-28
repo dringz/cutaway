@@ -1,9 +1,14 @@
 {
-  "appName": "CutScope",
-  "appTagline": "Trailer Pacing & Shot Analyzer",
-  "documentTitle": "{{title}} — CutScope",
-  "documentTitleProgress": "({{pct}}%) {{title}} — CutScope",
-  "documentTitleProgressIdle": "({{pct}}%) CutScope",
+  "appName": "Cutaway",
+  "appTagline": "Neural cut analysis & timeline visualizer for trailers.",
+  "documentTitle": "{{title}} — Cutaway",
+  "documentTitleProgress": "({{pct}}%) {{title}} — Cutaway",
+  "documentTitleProgressIdle": "({{pct}}%) Cutaway",
+  "pages": {
+    "workspace": "Workspace",
+    "library": "Library",
+    "settings": "Settings"
+  },
   "saveStates": {
     "idle": "Saved",
     "dirty": "Unsaved changes",

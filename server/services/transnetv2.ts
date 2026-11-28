@@ -1,3 +1,4 @@
+import os from 'node:os';
 import * as ort from 'onnxruntime-node';
 import { DEFAULT_CUT_CONFIG, extractAutoCutFrames } from '../../shared/analytics.js';
 import { ensureModel } from './modelManager.js';
@@ -112,8 +113,11 @@ export async function getTransNetSession(
       cached = null;
     }
 
+    const intraOpNumThreads = Math.max(1, Math.min(4, Math.floor((os.cpus().length || 2) / 2)));
     const session = await ort.InferenceSession.create(resolvedPath, {
       executionProviders: ['cpu'],
+      intraOpNumThreads,
+      interOpNumThreads: 1,
     });
 
     const info = inspectSessionMetadata(session);

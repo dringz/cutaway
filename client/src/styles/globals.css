@@ -5,7 +5,8 @@
 
 :root,
 :root[data-density="comfortable"] {
-  --topbar-h: 48px;
+  --topbar-h: 44px;
+  --rail-w: 44px;
   --toolbar-h: 44px;
   --control-sm: 28px;
   --control-md: 32px;
@@ -18,7 +19,8 @@
 }
 
 :root[data-density="compact"] {
-  --topbar-h: 40px;
+  --topbar-h: 38px;
+  --rail-w: 40px;
   --toolbar-h: 36px;
   --control-sm: 24px;
   --control-md: 28px;
@@ -53,7 +55,8 @@
     line-height: 1.6;
   }
 
-  img {
+  img,
+  video {
     -webkit-user-drag: none;
     user-drag: none;
   }
@@ -96,6 +99,19 @@
 /* Native desktop cursor mode (pointer cursor disabled by default unless opted in) */
 :root:not([data-pointer-cursor="true"]) .cursor-pointer {
   cursor: default;
+}
+
+.cursor-always-pointer {
+  cursor: pointer !important;
+}
+
+/* Frameless Electron window drag regions */
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
 }
 
 /* Tabular numbers helper for timecodes & telemetry */

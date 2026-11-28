@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,6 +10,7 @@ import {
 } from '../shared/analytics.js';
 import type {
   AnalysisDetail,
+  AnalysisGroup,
   AnalysisSourceType,
   AnalysisSummary,
   AudioEnvelope,
@@ -20,6 +22,9 @@ import type {
 } from '../shared/types.js';
 
 export function getDataDir(): string {
+  if (process.env.CUTAWAY_DATA_DIR) {
+    return path.resolve(process.env.CUTAWAY_DATA_DIR);
+  }
   if (process.env.CUTSCOPE_DATA_DIR) {
     return path.resolve(process.env.CUTSCOPE_DATA_DIR);
   }
@@ -35,12 +40,28 @@ export function getAnalysisDir(id: string): string {
 }
 
 export function getDefaultDbPath(): string {
-  return path.join(getDataDir(), 'cutscope.db');
+  const dataDir = getDataDir();
+  const cutawayDb = path.join(dataDir, 'cutaway.db');
+  const cutscopeDb = path.join(dataDir, 'cutscope.db');
+  if (!fs.existsSync(cutawayDb) && fs.existsSync(cutscopeDb)) {
+    return cutscopeDb;
+  }
+  return cutawayDb;
+}
+
+interface GroupRow {
+  id: string;
+  name: string;
+  color: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
 }
 
 interface SummaryRow {
   id: string;
   title: string;
+  group_id: string | null;
   source_type: string;
   duration_sec: number;
   fps: number;
@@ -76,10 +97,22 @@ function roundPredictions(predictions: number[]): number[] {
   return out;
 }
 
+function mapGroupRow(row: GroupRow): AnalysisGroup {
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color ?? null,
+    sortOrder: row.sort_order,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function mapSummaryRow(row: SummaryRow): AnalysisSummary {
   return {
     id: row.id,
     title: row.title,
+    groupId: row.group_id ?? null,
     sourceType: (row.source_type === 'local-path' ? 'local-path' : 'upload') as AnalysisSourceType,
     durationSec: row.duration_sec,
     fps: row.fps,
@@ -125,15 +158,26 @@ export class CutScopeDatabase {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA journal_mode = WAL;');
+    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.initSchema();
   }
 
   private initSchema(): void {
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS groups (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS analyses (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
+        group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
         source_type TEXT NOT NULL,
         video_path TEXT NOT NULL,
         duration_sec REAL NOT NULL,
@@ -160,17 +204,199 @@ export class CutScopeDatabase {
       CREATE INDEX IF NOT EXISTS idx_analyses_created_at ON analyses(created_at DESC);
     `);
 
-    // Safe migration for existing SQLite databases created before deleted_at existed
+    // Safe migrations for existing SQLite databases created before newer columns existed
     const columns = this.db.prepare('PRAGMA table_info(analyses)').all() as Array<{ name: string }>;
     if (!columns.some((col) => col.name === 'deleted_at')) {
       this.db.exec('ALTER TABLE analyses ADD COLUMN deleted_at TEXT;');
     }
+    if (!columns.some((col) => col.name === 'group_id')) {
+      this.db.exec('ALTER TABLE analyses ADD COLUMN group_id TEXT REFERENCES groups(id) ON DELETE SET NULL;');
+    }
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_analyses_group_id ON analyses(group_id);');
+  }
+
+  listGroups(): AnalysisGroup[] {
+    const stmt = this.db.prepare(`
+      SELECT id, name, color, sort_order, created_at, updated_at
+      FROM groups
+      ORDER BY sort_order ASC, created_at ASC
+    `);
+    const rows = stmt.all() as unknown as GroupRow[];
+    return rows.map(mapGroupRow);
+  }
+
+  getGroup(id: string): AnalysisGroup | null {
+    const stmt = this.db.prepare(`
+      SELECT id, name, color, sort_order, created_at, updated_at
+      FROM groups
+      WHERE id = ?
+    `);
+    const row = stmt.get(id) as unknown as GroupRow | undefined;
+    return row ? mapGroupRow(row) : null;
+  }
+
+  createGroup(name: string, color?: string | null): AnalysisGroup {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error('Group name cannot be empty');
+    }
+
+    const id = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+    const normalizedColor = typeof color === 'string' && color.trim().length > 0 ? color.trim() : null;
+    const orderRow = this.db
+      .prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM groups')
+      .get() as unknown as { next_order: number } | undefined;
+    const sortOrder = typeof orderRow?.next_order === 'number' ? orderRow.next_order : 0;
+
+    this.db
+      .prepare(
+        `
+        INSERT INTO groups (id, name, color, sort_order, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `,
+      )
+      .run(id, trimmed, normalizedColor, sortOrder, nowIso, nowIso);
+
+    return {
+      id,
+      name: trimmed,
+      color: normalizedColor,
+      sortOrder,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+  }
+
+  updateGroup(
+    id: string,
+    patch: { name?: string; color?: string | null; sortOrder?: number },
+  ): AnalysisGroup | null {
+    const existing = this.getGroup(id);
+    if (!existing) return null;
+
+    const nextName =
+      typeof patch.name === 'string' && patch.name.trim().length > 0
+        ? patch.name.trim()
+        : existing.name;
+
+    let nextColor: string | null = existing.color ?? null;
+    if (patch.color !== undefined) {
+      nextColor =
+        typeof patch.color === 'string' && patch.color.trim().length > 0
+          ? patch.color.trim()
+          : null;
+    }
+
+    const nextSortOrder =
+      typeof patch.sortOrder === 'number' && Number.isFinite(patch.sortOrder)
+        ? Math.round(patch.sortOrder)
+        : existing.sortOrder;
+
+    const updatedAt = new Date().toISOString();
+
+    this.db
+      .prepare(
+        `
+        UPDATE groups
+        SET name = ?, color = ?, sort_order = ?, updated_at = ?
+        WHERE id = ?
+      `,
+      )
+      .run(nextName, nextColor, nextSortOrder, updatedAt, id);
+
+    return {
+      ...existing,
+      name: nextName,
+      color: nextColor,
+      sortOrder: nextSortOrder,
+      updatedAt,
+    };
+  }
+
+  deleteGroup(id: string): boolean {
+    this.db.exec('BEGIN');
+    try {
+      this.db.prepare('UPDATE analyses SET group_id = NULL WHERE group_id = ?').run(id);
+      const result = this.db.prepare('DELETE FROM groups WHERE id = ?').run(id);
+      this.db.exec('COMMIT');
+      return Number(result.changes) > 0;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  reorderGroups(orderedIds: string[]): AnalysisGroup[] {
+    const existing = this.listGroups();
+    const existingSet = new Set(existing.map((g) => g.id));
+    const finalOrder: string[] = [];
+    const seen = new Set<string>();
+
+    for (const id of orderedIds) {
+      if (typeof id === 'string' && existingSet.has(id) && !seen.has(id)) {
+        seen.add(id);
+        finalOrder.push(id);
+      }
+    }
+    for (const group of existing) {
+      if (!seen.has(group.id)) {
+        seen.add(group.id);
+        finalOrder.push(group.id);
+      }
+    }
+
+    const updatedAt = new Date().toISOString();
+    this.db.exec('BEGIN');
+    try {
+      const stmt = this.db.prepare(
+        'UPDATE groups SET sort_order = ?, updated_at = ? WHERE id = ?',
+      );
+      for (let i = 0; i < finalOrder.length; i += 1) {
+        stmt.run(i, updatedAt, finalOrder[i]);
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    return this.listGroups();
+  }
+
+  assignAnalysesGroup(analysisIds: string[], groupId: string | null): number {
+    const uniqueIds = Array.from(
+      new Set(analysisIds.filter((id) => typeof id === 'string' && id.trim().length > 0)),
+    );
+    if (uniqueIds.length === 0) return 0;
+
+    const targetGroupId =
+      typeof groupId === 'string' && groupId.trim().length > 0 ? groupId.trim() : null;
+    const updatedAt = new Date().toISOString();
+
+    let totalChanges = 0;
+    this.db.exec('BEGIN');
+    try {
+      const stmt = this.db.prepare(
+        'UPDATE analyses SET group_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+      );
+      for (const analysisId of uniqueIds) {
+        const res = stmt.run(targetGroupId, updatedAt, analysisId);
+        totalChanges += Number(res.changes);
+      }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    return totalChanges;
   }
 
   listAnalyses(): AnalysisSummary[] {
     const stmt = this.db.prepare(`
       SELECT
-        id, title, source_type, duration_sec, fps, width, height, total_frames,
+        id, title, group_id, source_type, duration_sec, fps, width, height, total_frames,
         shot_count, asl, cpm, cover_timestamp_sec, has_audio, created_at, updated_at
       FROM analyses
       WHERE deleted_at IS NULL
@@ -183,7 +409,7 @@ export class CutScopeDatabase {
   getAnalysis(id: string): AnalysisDetail | null {
     const stmt = this.db.prepare(`
       SELECT
-        id, title, source_type, video_path, duration_sec, fps, width, height, total_frames,
+        id, title, group_id, source_type, video_path, duration_sec, fps, width, height, total_frames,
         shot_count, asl, cpm, cover_timestamp_sec, has_audio,
         predictions_json, config_json, manual_edits_json, notes_json,
         audio_json, barcode_json, sprite_json, created_at, updated_at
@@ -199,17 +425,18 @@ export class CutScopeDatabase {
     const roundedPredictions = roundPredictions(detail.predictions);
     const saved: AnalysisDetail = {
       ...detail,
+      groupId: detail.groupId ?? null,
       predictions: roundedPredictions,
     };
 
     const stmt = this.db.prepare(`
       INSERT INTO analyses (
-        id, title, source_type, video_path, duration_sec, fps, width, height, total_frames,
+        id, title, group_id, source_type, video_path, duration_sec, fps, width, height, total_frames,
         shot_count, asl, cpm, cover_timestamp_sec, has_audio,
         predictions_json, config_json, manual_edits_json, notes_json,
         audio_json, barcode_json, sprite_json, created_at, updated_at
       ) VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?, ?
@@ -219,6 +446,7 @@ export class CutScopeDatabase {
     stmt.run(
       saved.id,
       saved.title,
+      saved.groupId,
       saved.sourceType,
       saved.videoPath,
       saved.durationSec,
@@ -254,6 +482,14 @@ export class CutScopeDatabase {
         ? patch.title.trim()
         : existing.title;
 
+    let nextGroupId: string | null = existing.groupId;
+    if (patch.groupId !== undefined) {
+      nextGroupId =
+        typeof patch.groupId === 'string' && patch.groupId.trim().length > 0
+          ? patch.groupId.trim()
+          : null;
+    }
+
     const nextConfig: CutDetectionConfig = {
       ...existing.config,
       ...(patch.config ?? {}),
@@ -286,6 +522,7 @@ export class CutScopeDatabase {
       UPDATE analyses
       SET
         title = ?,
+        group_id = ?,
         shot_count = ?,
         asl = ?,
         cpm = ?,
@@ -298,6 +535,7 @@ export class CutScopeDatabase {
 
     stmt.run(
       nextTitle,
+      nextGroupId,
       metrics.shotCount,
       metrics.asl,
       metrics.cpm,
@@ -311,6 +549,7 @@ export class CutScopeDatabase {
     return {
       ...existing,
       title: nextTitle,
+      groupId: nextGroupId,
       shotCount: metrics.shotCount,
       asl: metrics.asl,
       cpm: metrics.cpm,
@@ -365,6 +604,37 @@ export function resetDefaultDb(): void {
     defaultDb.close();
     defaultDb = null;
   }
+}
+
+export function listGroups(): AnalysisGroup[] {
+  return getDb().listGroups();
+}
+
+export function getGroup(id: string): AnalysisGroup | null {
+  return getDb().getGroup(id);
+}
+
+export function createGroup(name: string, color?: string | null): AnalysisGroup {
+  return getDb().createGroup(name, color);
+}
+
+export function updateGroup(
+  id: string,
+  patch: { name?: string; color?: string | null; sortOrder?: number },
+): AnalysisGroup | null {
+  return getDb().updateGroup(id, patch);
+}
+
+export function deleteGroup(id: string): boolean {
+  return getDb().deleteGroup(id);
+}
+
+export function reorderGroups(orderedIds: string[]): AnalysisGroup[] {
+  return getDb().reorderGroups(orderedIds);
+}
+
+export function assignAnalysesGroup(analysisIds: string[], groupId: string | null): number {
+  return getDb().assignAnalysesGroup(analysisIds, groupId);
 }
 
 export function listAnalyses(): AnalysisSummary[] {

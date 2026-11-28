@@ -88,9 +88,19 @@ export interface PacingPoint {
   cutCount: number;
 }
 
+export interface AnalysisGroup {
+  id: string;
+  name: string;
+  color?: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AnalysisSummary {
   id: string;
   title: string;
+  groupId: string | null;
   sourceType: AnalysisSourceType;
   durationSec: number;
   fps: number;
@@ -164,6 +174,7 @@ export interface AnalysisDoc {
 
 export interface UpdateAnalysisPatch {
   title?: string;
+  groupId?: string | null;
   config?: Partial<CutDetectionConfig>;
   manualEdits?: ManualCutEdits;
   notes?: Record<string, string>;

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type { AudioEnvelope, ColorBarcodeBin, SpriteManifest } from '../../shared/types.js';
 
@@ -44,7 +45,36 @@ export interface SpriteGenerationResult {
   coverTimestampSec: number;
 }
 
-let cachedFfmpegAvailable: boolean | null = null;
+let cachedFfmpegAvailableKey: string | null = null;
+let cachedFfmpegAvailable = false;
+
+function normalizeAsarPath(binPath: string): string {
+  return binPath.replace(/\.asar(?=[/\\]|$)/i, '.asar.unpacked');
+}
+
+export function resolveFfmpegBin(): string {
+  const envPath = process.env.FFMPEG_PATH?.trim();
+  return envPath ? normalizeAsarPath(envPath) : 'ffmpeg';
+}
+
+export function resolveFfprobeBin(): string {
+  const envPath = process.env.FFPROBE_PATH?.trim();
+  return envPath ? normalizeAsarPath(envPath) : 'ffprobe';
+}
+
+function getFfmpegThreadCount(): string {
+  const cpuCount = os.cpus().length || 2;
+  return String(Math.max(1, Math.min(4, Math.floor(cpuCount / 2))));
+}
+
+function lowerChildPriority(pid?: number): void {
+  if (!pid) return;
+  try {
+    os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    // Best-effort: ignore unsupported platforms or permissions
+  }
+}
 
 export function createAbortError(reason?: unknown): Error {
   if (reason instanceof Error && reason.name === 'AbortError') {
@@ -74,6 +104,7 @@ function runProcess(
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
+    lowerChildPriority(child.pid);
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
@@ -148,18 +179,23 @@ function runProcess(
 }
 
 export async function checkFfmpegAvailable(): Promise<boolean> {
-  if (cachedFfmpegAvailable === true) {
+  const ffmpegBin = resolveFfmpegBin();
+  const ffprobeBin = resolveFfprobeBin();
+  const cacheKey = `${ffmpegBin}|${ffprobeBin}`;
+  if (cachedFfmpegAvailableKey === cacheKey && cachedFfmpegAvailable) {
     return true;
   }
   try {
     const [ff, fp] = await Promise.all([
-      runProcess('ffmpeg', ['-version']),
-      runProcess('ffprobe', ['-version']),
+      runProcess(ffmpegBin, ['-version']),
+      runProcess(ffprobeBin, ['-version']),
     ]);
     cachedFfmpegAvailable = ff.code === 0 && fp.code === 0;
+    cachedFfmpegAvailableKey = cacheKey;
     return cachedFfmpegAvailable;
   } catch {
     cachedFfmpegAvailable = false;
+    cachedFfmpegAvailableKey = cacheKey;
     return false;
   }
 }
@@ -204,7 +240,7 @@ interface FfprobeOutput {
 
 export async function probeVideo(filePath: string, signal?: AbortSignal): Promise<VideoProbeResult> {
   const result = await runProcess(
-    'ffprobe',
+    resolveFfprobeBin(),
     [
       '-v',
       'error',
@@ -355,12 +391,17 @@ export async function extractLowResFramesAndBarcode(
   const frameG: number[] = [];
   const frameB: number[] = [];
 
+  const threads = getFfmpegThreadCount();
   const chunks = await new Promise<Buffer[]>((resolve, reject) => {
     const child = spawn(
-      'ffmpeg',
+      resolveFfmpegBin(),
       [
+        '-threads',
+        threads,
         '-i',
         filePath,
+        '-threads',
+        threads,
         '-vf',
         `scale=${TRANSNET_WIDTH}:${TRANSNET_HEIGHT}`,
         '-pix_fmt',
@@ -376,6 +417,7 @@ export async function extractLowResFramesAndBarcode(
         windowsHide: true,
       },
     );
+    lowerChildPriority(child.pid);
 
     const outChunks: Buffer[] = [];
     const errChunks: Buffer[] = [];
@@ -589,8 +631,10 @@ export async function extractAudioEnvelope(
   }
 
   const result = await runProcess(
-    'ffmpeg',
+    resolveFfmpegBin(),
     [
+      '-threads',
+      getFfmpegThreadCount(),
       '-i',
       filePath,
       '-vn',
@@ -692,7 +736,7 @@ export async function extractCoverImage(
 
   const extractCover = async (ts: number) =>
     runProcess(
-      'ffmpeg',
+      resolveFfmpegBin(),
       [
         '-ss',
         ts.toFixed(3),
@@ -755,11 +799,16 @@ export async function generateSpriteSheet(
     `tile=${columns}x${rows}`,
   ].join(',');
 
+  const threads = getFfmpegThreadCount();
   const spriteResult = await runProcess(
-    'ffmpeg',
+    resolveFfmpegBin(),
     [
+      '-threads',
+      threads,
       '-i',
       filePath,
+      '-threads',
+      threads,
       '-vf',
       filterGraph,
       '-frames:v',
@@ -823,7 +872,7 @@ export async function extractSingleFrame(
 
   const runExtract = (ts: number) =>
     runProcess(
-      'ffmpeg',
+      resolveFfmpegBin(),
       [
         '-ss',
         ts.toFixed(3),

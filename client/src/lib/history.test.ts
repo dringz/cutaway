@@ -37,6 +37,7 @@ function makeSummary(id: string, title: string): AnalysisSummary {
   return {
     id,
     title,
+    groupId: null,
     sourceType: 'upload',
     durationSec: 120,
     fps: 24,

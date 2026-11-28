@@ -28,9 +28,9 @@ export const MenubarTrigger = React.forwardRef<
   <MenubarPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-[var(--control-sm)] cursor-pointer select-none items-center rounded-sm px-2.5 text-[13px] font-medium text-fg-2 outline-none',
-      'hover:bg-surface-2 hover:text-fg-1',
-      'data-[state=open]:bg-surface-3 data-[state=open]:text-fg-1',
+      'flex h-[var(--control-sm)] cursor-pointer select-none items-center rounded-sm px-2.5 text-[13px] font-medium text-fg-2 outline-none transition-colors',
+      'hover:bg-chrome-hover hover:text-fg-1',
+      'data-[state=open]:bg-chrome-active data-[state=open]:text-fg-1',
       'focus-visible:ring-2 focus-visible:ring-accent/60',
       className,
     )}

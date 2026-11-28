@@ -1,9 +1,14 @@
 {
-  "appName": "CutScope",
-  "appTagline": "预告片节奏与镜头分析器",
-  "documentTitle": "《{{title}}》— CutScope",
-  "documentTitleProgress": "({{pct}}%) 《{{title}}》— CutScope",
-  "documentTitleProgressIdle": "({{pct}}%) CutScope",
+  "appName": "Cutaway",
+  "appTagline": "专为预告片打造的神经网络切点分析与时间线可视化工具。",
+  "documentTitle": "《{{title}}》— Cutaway",
+  "documentTitleProgress": "({{pct}}%) 《{{title}}》— Cutaway",
+  "documentTitleProgressIdle": "({{pct}}%) Cutaway",
+  "pages": {
+    "workspace": "工作台",
+    "library": "素材库",
+    "settings": "设置"
+  },
   "saveStates": {
     "idle": "已保存",
     "dirty": "有未保存更改",

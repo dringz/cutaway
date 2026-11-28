@@ -1,4 +1,4 @@
-/* CutScope Design Tokens — Tailwind v4 @theme + Multi-Theme Overrides */
+/* Cutaway Design Tokens — Tailwind v4 @theme + 8-Theme Overrides */
 
 @theme {
   /* Surfaces — Default: Obsidian (曜石黑) */
@@ -11,6 +11,14 @@
   --color-menu-highlight: #323848;
   --color-line: rgb(255 255 255 / 0.08);
   --color-line-strong: rgb(255 255 255 / 0.14);
+
+  /* Cardless Chrome (TopBar & ActivityRail items sitting directly on --color-app) */
+  --color-chrome-hover: rgb(255 255 255 / 0.08);
+  --color-chrome-active: rgb(255 255 255 / 0.14);
+  --color-chrome-pill: #13161E;
+
+  /* Floating Native Dialog Elevation */
+  --shadow-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 8px 24px -6px rgb(0 0 0 / 0.50);
 
   /* Foreground */
   --color-fg-1: #EDEEF0;
@@ -49,13 +57,17 @@
     SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* ============================================================================
+ * Tinted Studio Themes (Cool Slate Neutral)
+ * ============================================================================ */
+
 /* Theme: Obsidian (曜石黑 — default deep studio dark) */
 :root,
 :root[data-theme="obsidian"] {
   color-scheme: dark;
 }
 
-/* Theme: Graphite (石墨灰 — neutral dark gray NLE palette) */
+/* Theme: Graphite (石墨灰 — dark gray NLE palette) */
 :root[data-theme="graphite"] {
   color-scheme: dark;
 
@@ -68,6 +80,11 @@
   --color-menu-highlight: #495060;
   --color-line: rgb(255 255 255 / 0.09);
   --color-line-strong: rgb(255 255 255 / 0.16);
+
+  --color-chrome-hover: rgb(255 255 255 / 0.08);
+  --color-chrome-active: rgb(255 255 255 / 0.14);
+  --color-chrome-pill: #252830;
+  --shadow-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.58), 0 8px 24px -6px rgb(0 0 0 / 0.40);
 
   --color-fg-1: #F0F1F4;
   --color-fg-2: #B3B8C4;
@@ -105,6 +122,11 @@
   --color-line: rgb(15 23 42 / 0.10);
   --color-line-strong: rgb(15 23 42 / 0.18);
 
+  --color-chrome-hover: rgb(15 23 42 / 0.08);
+  --color-chrome-active: rgb(15 23 42 / 0.14);
+  --color-chrome-pill: #DCE0EA;
+  --shadow-dialog: 0 24px 56px -12px rgb(15 23 42 / 0.24), 0 8px 22px -6px rgb(15 23 42 / 0.14);
+
   --color-fg-1: #161920;
   --color-fg-2: #484F5E;
   --color-fg-3: #6E7687;
@@ -141,6 +163,11 @@
   --color-line: rgb(15 23 42 / 0.09);
   --color-line-strong: rgb(15 23 42 / 0.16);
 
+  --color-chrome-hover: rgb(15 23 42 / 0.07);
+  --color-chrome-active: rgb(15 23 42 / 0.12);
+  --color-chrome-pill: #EEF1F7;
+  --shadow-dialog: 0 24px 56px -12px rgb(15 23 42 / 0.18), 0 8px 22px -6px rgb(15 23 42 / 0.10);
+
   --color-fg-1: #14171D;
   --color-fg-2: #505766;
   --color-fg-3: #7B8393;
@@ -161,4 +188,172 @@
   --color-scrollbar: rgb(15 23 42 / 0.16);
   --color-scrollbar-hover: rgb(15 23 42 / 0.30);
   --color-overlay: rgb(15 23 42 / 0.32);
+}
+
+/* ============================================================================
+ * Pure Neutral Gray Themes (Zero-Chroma R=G=B Color-Grading Reference)
+ * ============================================================================ */
+
+/* Theme: Obsidian Neutral (曜石黑 · 纯灰) */
+:root[data-theme="obsidian-neutral"] {
+  color-scheme: dark;
+
+  --color-app: #080808;
+  --color-stage: #0C0C0C;
+  --color-surface-1: #151515;
+  --color-surface-2: #1E1E1E;
+  --color-surface-3: #2A2A2A;
+  --color-menu-bg: #1D1D1D;
+  --color-menu-highlight: #363636;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
+
+  --color-chrome-hover: rgb(255 255 255 / 0.08);
+  --color-chrome-active: rgb(255 255 255 / 0.14);
+  --color-chrome-pill: #141414;
+  --shadow-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.74), 0 8px 24px -6px rgb(0 0 0 / 0.52);
+
+  --color-fg-1: #EEEEEE;
+  --color-fg-2: #A6A6A6;
+  --color-fg-3: #737373;
+  --color-fg-disabled: #4E4E4E;
+
+  --color-accent: #6E77FF;
+  --color-accent-hover: #858DFF;
+  --color-accent-soft: rgb(110 119 255 / 0.15);
+  --color-playhead: #FFB224;
+  --color-cut: #F2555A;
+  --color-success: #3DD68C;
+  --color-warning: #F5A524;
+
+  --color-viz-pacing: #A9AFFF;
+  --color-viz-audio: #2CC9B5;
+  --color-viz-detect: #F2555A;
+
+  --color-scrollbar: rgb(255 255 255 / 0.14);
+  --color-scrollbar-hover: rgb(255 255 255 / 0.26);
+  --color-overlay: rgb(0 0 0 / 0.68);
+}
+
+/* Theme: Graphite Neutral (石墨灰 · 纯灰) */
+:root[data-theme="graphite-neutral"] {
+  color-scheme: dark;
+
+  --color-app: #1D1D1D;
+  --color-stage: #141414;
+  --color-surface-1: #292929;
+  --color-surface-2: #333333;
+  --color-surface-3: #404040;
+  --color-menu-bg: #303030;
+  --color-menu-highlight: #4D4D4D;
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+
+  --color-chrome-hover: rgb(255 255 255 / 0.08);
+  --color-chrome-active: rgb(255 255 255 / 0.14);
+  --color-chrome-pill: #262626;
+  --shadow-dialog: 0 24px 64px -12px rgb(0 0 0 / 0.58), 0 8px 24px -6px rgb(0 0 0 / 0.40);
+
+  --color-fg-1: #F0F0F0;
+  --color-fg-2: #B5B5B5;
+  --color-fg-3: #878787;
+  --color-fg-disabled: #606060;
+
+  --color-accent: #7A84FF;
+  --color-accent-hover: #9199FF;
+  --color-accent-soft: rgb(122 132 255 / 0.18);
+  --color-playhead: #FFB830;
+  --color-cut: #F45E63;
+  --color-success: #42DB93;
+  --color-warning: #F5AA2E;
+
+  --color-viz-pacing: #B2B8FF;
+  --color-viz-audio: #32D1BC;
+  --color-viz-detect: #F45E63;
+
+  --color-scrollbar: rgb(255 255 255 / 0.16);
+  --color-scrollbar-hover: rgb(255 255 255 / 0.28);
+  --color-overlay: rgb(0 0 0 / 0.62);
+}
+
+/* Theme: Mist Neutral (雾灰 · 纯灰) */
+:root[data-theme="mist-neutral"] {
+  color-scheme: light;
+
+  --color-app: #D0D0D0;
+  --color-stage: #171717;
+  --color-surface-1: #E6E6E6;
+  --color-surface-2: #DADADA;
+  --color-surface-3: #CCCCCC;
+  --color-menu-bg: #EEEEEE;
+  --color-menu-highlight: #D4D4D4;
+  --color-line: rgb(0 0 0 / 0.10);
+  --color-line-strong: rgb(0 0 0 / 0.18);
+
+  --color-chrome-hover: rgb(0 0 0 / 0.08);
+  --color-chrome-active: rgb(0 0 0 / 0.14);
+  --color-chrome-pill: #DEDEDE;
+  --shadow-dialog: 0 24px 56px -12px rgb(0 0 0 / 0.24), 0 8px 22px -6px rgb(0 0 0 / 0.14);
+
+  --color-fg-1: #181818;
+  --color-fg-2: #4C4C4C;
+  --color-fg-3: #737373;
+  --color-fg-disabled: #9E9E9E;
+
+  --color-accent: #4E58E8;
+  --color-accent-hover: #3F49D4;
+  --color-accent-soft: rgb(78 88 232 / 0.14);
+  --color-playhead: #CF7A00;
+  --color-cut: #D6333B;
+  --color-success: #149459;
+  --color-warning: #C07300;
+
+  --color-viz-pacing: #4E58E8;
+  --color-viz-audio: #0B8B80;
+  --color-viz-detect: #D6333B;
+
+  --color-scrollbar: rgb(0 0 0 / 0.18);
+  --color-scrollbar-hover: rgb(0 0 0 / 0.32);
+  --color-overlay: rgb(0 0 0 / 0.36);
+}
+
+/* Theme: Paper Neutral (素白 · 纯灰) */
+:root[data-theme="paper-neutral"] {
+  color-scheme: light;
+
+  --color-app: #E5E5E5;
+  --color-stage: #141414;
+  --color-surface-1: #FAFAFA;
+  --color-surface-2: #F0F0F0;
+  --color-surface-3: #E2E2E2;
+  --color-menu-bg: #FFFFFF;
+  --color-menu-highlight: #E5E5E5;
+  --color-line: rgb(0 0 0 / 0.09);
+  --color-line-strong: rgb(0 0 0 / 0.16);
+
+  --color-chrome-hover: rgb(0 0 0 / 0.07);
+  --color-chrome-active: rgb(0 0 0 / 0.12);
+  --color-chrome-pill: #F1F1F1;
+  --shadow-dialog: 0 24px 56px -12px rgb(0 0 0 / 0.18), 0 8px 22px -6px rgb(0 0 0 / 0.10);
+
+  --color-fg-1: #171717;
+  --color-fg-2: #525252;
+  --color-fg-3: #7D7D7D;
+  --color-fg-disabled: #AEAEAE;
+
+  --color-accent: #525CEB;
+  --color-accent-hover: #424BD8;
+  --color-accent-soft: rgb(82 92 235 / 0.12);
+  --color-playhead: #D98200;
+  --color-cut: #DC3840;
+  --color-success: #169C5E;
+  --color-warning: #C97A00;
+
+  --color-viz-pacing: #525CEB;
+  --color-viz-audio: #0D9488;
+  --color-viz-detect: #DC3840;
+
+  --color-scrollbar: rgb(0 0 0 / 0.16);
+  --color-scrollbar-hover: rgb(0 0 0 / 0.30);
+  --color-overlay: rgb(0 0 0 / 0.32);
 }

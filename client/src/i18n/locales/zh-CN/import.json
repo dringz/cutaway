@@ -13,6 +13,7 @@
   "titlePlaceholder": "默认使用文件名",
   "pathLabel": "本地视频文件路径",
   "pathPlaceholder": "输入本地视频文件的完整路径",
+  "browse": "浏览…",
   "startAnalysis": "开始分析",
   "enqueueCount_one": "加入队列（{{count}} 个）",
   "enqueueCount_other": "加入队列（{{count}} 个）",

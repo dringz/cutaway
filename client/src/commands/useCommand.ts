@@ -37,6 +37,7 @@ export function useCommandContext(): CommandContext {
   const language = usePrefsStore((s) => s.language);
   const timelinePreset = usePrefsStore((s) => s.timelinePreset);
   const history = useHistoryStore((s) => s.history);
+  const activePage = useUIStore((s) => s.activePage);
   const importOpen = useUIStore((s) => s.importOpen);
   const shortcutsOpen = useUIStore((s) => s.shortcutsOpen);
   const aboutOpen = useUIStore((s) => s.aboutOpen);
@@ -47,6 +48,7 @@ export function useCommandContext(): CommandContext {
     // Reference `history` so memo recomputes whenever undo/redo stacks change
     void history;
     return {
+      activePage,
       analysis,
       activeId,
       shots,
@@ -69,6 +71,7 @@ export function useCommandContext(): CommandContext {
       hasModalOpen: importOpen || shortcutsOpen || aboutOpen || commandPaletteOpen,
     };
   }, [
+    activePage,
     analysis,
     activeId,
     shots,

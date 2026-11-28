@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApiError } from '@/lib/api';
+import { getDesktopBridge, isElectronDesktop } from '@/lib/desktop';
 import { cn, formatBytes } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { useJobsStore } from '@/state/jobsStore';
@@ -34,6 +35,11 @@ function isAcceptedVideoFile(file: File): boolean {
 
 function stripExtension(filename: string): string {
   return filename.replace(/\.[^/.]+$/, '');
+}
+
+function basenameFromPath(filePath: string): string {
+  const parts = filePath.split(/[\\/]/);
+  return parts[parts.length - 1] || filePath;
 }
 
 function stripSurroundingQuotes(value: string): string {
@@ -73,6 +79,7 @@ export function ImportDialog(): React.JSX.Element {
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const isElectron = isElectronDesktop();
 
   const appendFiles = React.useCallback((incoming: File[]) => {
     const valid = incoming.filter(isAcceptedVideoFile);
@@ -139,6 +146,26 @@ export function ImportDialog(): React.JSX.Element {
     e.target.value = '';
   };
 
+  const handleNativeBrowse = async () => {
+    const bridge = getDesktopBridge();
+    if (!bridge?.openFileDialog) return;
+    try {
+      const paths = await bridge.openFileDialog({
+        multiple: false,
+        title: t('import:title'),
+        filters: [{ name: 'Video Files', extensions: ['mp4', 'mov', 'webm', 'mkv', 'm4v', 'avi'] }],
+      });
+      const chosen = paths?.[0];
+      if (chosen) {
+        setLocalPath(chosen);
+        setTitle((curr) => (curr.trim() ? curr : stripExtension(basenameFromPath(chosen))));
+        setErrorMsg(null);
+      }
+    } catch {
+      // Ignore native file dialog cancellation or errors
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
@@ -191,189 +218,209 @@ export function ImportDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setImportOpen}>
-      <DialogContent className="max-w-[520px] p-0 overflow-hidden">
-        <div className="border-b border-line px-5 py-4">
+      <DialogContent className="flex h-[476px] w-[520px] max-w-[92vw] flex-col overflow-hidden p-0">
+        <div className="shrink-0 border-b border-line px-5 py-4">
           <DialogHeader>
             <DialogTitle>{t('import:title')}</DialogTitle>
             <DialogDescription>{t('import:description')}</DialogDescription>
           </DialogHeader>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-5">
-          <Tabs value={tab} onValueChange={(v) => {
-            setTab(v as ImportTab);
-            setErrorMsg(null);
-          }}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="upload">
-                <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('import:uploadTab')}</span>
-              </TabsTrigger>
-              <TabsTrigger value="local-path">
-                <HardDrive className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('import:localPathTab')}</span>
-              </TabsTrigger>
-            </TabsList>
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+            <Tabs
+              value={tab}
+              onValueChange={(v) => {
+                setTab(v as ImportTab);
+                setErrorMsg(null);
+              }}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <TabsList className="grid w-full shrink-0 grid-cols-2">
+                <TabsTrigger value="upload">
+                  <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('import:uploadTab')}</span>
+                </TabsTrigger>
+                <TabsTrigger value="local-path">
+                  <HardDrive className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('import:localPathTab')}</span>
+                </TabsTrigger>
+              </TabsList>
 
-            <TabsContent value="upload" className="mt-4 space-y-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept=".mp4,.mov,.webm,.mkv,.m4v,.avi,video/*"
-                className="hidden"
-                onChange={handleFileInputChange}
-              />
+              <TabsContent value="upload" className="mt-4 flex min-h-0 flex-1 flex-col">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept=".mp4,.mov,.webm,.mkv,.m4v,.avi,video/*"
+                  className="hidden"
+                  onChange={handleFileInputChange}
+                />
 
-              {selectedFiles.length > 0 ? (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-medium text-fg-2">
-                      {t('import:selectedFilesCount', { count: selectedFiles.length })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent-soft cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>{t('import:selectFiles')}</span>
-                    </button>
-                  </div>
-
-                  <ScrollArea className={selectedFiles.length > 4 ? 'h-[196px]' : undefined}>
-                    <div className="space-y-1.5 pr-1">
-                      {selectedFiles.map((file, idx) => (
-                        <div
-                          key={fileIdentityKey(file)}
-                          className="flex items-center justify-between gap-3 rounded-md bg-surface-2 px-3 py-2"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-surface-3 text-accent">
-                              <FileVideo className="h-4 w-4" strokeWidth={1.75} />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="truncate text-[13px] font-medium text-fg-1">
-                                {file.name}
-                              </div>
-                              <div className="font-mono text-[11px] tabular-nums text-fg-3">
-                                {formatBytes(file.size)}
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={t('import:removeFile')}
-                            title={t('import:removeFile')}
-                            onClick={() => handleRemoveFile(idx)}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
-                        </div>
-                      ))}
+                {selectedFiles.length > 0 ? (
+                  <div className="flex min-h-0 flex-1 flex-col gap-2">
+                    <div className="flex shrink-0 items-center justify-between text-[12px]">
+                      <span className="font-medium text-fg-2">
+                        {t('import:selectedFilesCount', { count: selectedFiles.length })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent-soft cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>{t('import:selectFiles')}</span>
+                      </button>
                     </div>
-                  </ScrollArea>
-                </div>
-              ) : (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => fileInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!isDragOver) setIsDragOver(true);
-                  }}
-                  onDragLeave={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-                    setIsDragOver(false);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsDragOver(false);
-                    const files = Array.from(e.dataTransfer.files);
-                    appendFiles(files);
-                  }}
-                  className={cn(
-                    'flex flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-9 text-center transition-colors cursor-pointer',
-                    isDragOver
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-line-strong bg-surface-2/60 hover:bg-surface-2',
-                  )}
-                >
-                  <FolderOpen className="h-6 w-6 text-fg-2" strokeWidth={1.75} />
-                  <div className="text-[13px] font-medium text-fg-1">
-                    {t('import:dropzoneTitle')}
+
+                    <ScrollArea className="min-h-0 flex-1">
+                      <div className="space-y-1.5 pr-1">
+                        {selectedFiles.map((file, idx) => (
+                          <div
+                            key={fileIdentityKey(file)}
+                            className="flex items-center justify-between gap-3 rounded-md bg-surface-2 px-3 py-2"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-surface-3 text-accent">
+                                <FileVideo className="h-4 w-4" strokeWidth={1.75} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="truncate text-[13px] font-medium text-fg-1">
+                                  {file.name}
+                                </div>
+                                <div className="font-mono text-[11px] tabular-nums text-fg-3">
+                                  {formatBytes(file.size)}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={t('import:removeFile')}
+                              title={t('import:removeFile')}
+                              onClick={() => handleRemoveFile(idx)}
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
                   </div>
-                  <div className="text-[12px] text-fg-3">{t('import:dropzoneHint')}</div>
+                ) : (
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => fileInputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (!isDragOver) setIsDragOver(true);
+                    }}
+                    onDragLeave={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                      setIsDragOver(false);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setIsDragOver(false);
+                      const files = Array.from(e.dataTransfer.files);
+                      appendFiles(files);
+                    }}
+                    className={cn(
+                      'flex min-h-[148px] flex-1 flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-6 text-center transition-colors cursor-pointer',
+                      isDragOver
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-line-strong bg-surface-2/60 hover:bg-surface-2',
+                    )}
+                  >
+                    <FolderOpen className="h-6 w-6 text-fg-2" strokeWidth={1.75} />
+                    <div className="text-[13px] font-medium text-fg-1">
+                      {t('import:dropzoneTitle')}
+                    </div>
+                    <div className="text-[12px] text-fg-3">{t('import:dropzoneHint')}</div>
+                  </div>
+                )}
+              </TabsContent>
+
+              <TabsContent value="local-path" className="mt-4 space-y-2">
+                <label
+                  htmlFor="cutaway-import-path"
+                  className="block text-[12px] font-medium text-fg-2"
+                >
+                  {t('import:pathLabel')}
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="cutaway-import-path"
+                    type="text"
+                    value={localPath}
+                    onChange={(e) => {
+                      setLocalPath(e.target.value);
+                      setErrorMsg(null);
+                    }}
+                    placeholder={t('import:pathPlaceholder')}
+                    className="h-[var(--control-md)] min-w-0 flex-1 rounded-sm border border-line bg-surface-2 px-3 font-mono text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
+                  />
+                  {isElectron && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="md"
+                      onClick={() => void handleNativeBrowse()}
+                      className="shrink-0"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>{t('import:browse')}</span>
+                    </Button>
+                  )}
                 </div>
-              )}
-            </TabsContent>
+              </TabsContent>
+            </Tabs>
 
-            <TabsContent value="local-path" className="mt-4 space-y-2">
-              <label
-                htmlFor="cutscope-import-path"
-                className="block text-[12px] font-medium text-fg-2"
-              >
-                {t('import:pathLabel')}
-              </label>
-              <input
-                id="cutscope-import-path"
-                type="text"
-                value={localPath}
-                onChange={(e) => {
-                  setLocalPath(e.target.value);
-                  setErrorMsg(null);
-                }}
-                placeholder={t('import:pathPlaceholder')}
-                className="h-[var(--control-md)] w-full rounded-sm border border-line bg-surface-2 px-3 font-mono text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
-              />
-            </TabsContent>
-          </Tabs>
+            {showCustomTitleInput && (
+              <div className="shrink-0 space-y-1.5">
+                <label
+                  htmlFor="cutaway-import-title"
+                  className="block text-[12px] font-medium text-fg-2"
+                >
+                  {t('import:titleLabel')}
+                </label>
+                <input
+                  id="cutaway-import-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={t('import:titlePlaceholder')}
+                  className="h-[var(--control-md)] w-full rounded-sm border border-line bg-surface-2 px-3 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
+                />
+              </div>
+            )}
 
-          {showCustomTitleInput && (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="cutscope-import-title"
-                className="block text-[12px] font-medium text-fg-2"
-              >
-                {t('import:titleLabel')}
-              </label>
-              <input
-                id="cutscope-import-title"
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={t('import:titlePlaceholder')}
-                className="h-[var(--control-md)] w-full rounded-sm border border-line bg-surface-2 px-3 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
-              />
-            </div>
-          )}
+            {modelStatus && !modelStatus.ready && (
+              <div className="shrink-0 rounded-md bg-warning/10 px-3 py-2 text-[12px] text-warning">
+                {t('import:envWarningModel')}
+              </div>
+            )}
 
-          {modelStatus && !modelStatus.ready && (
-            <div className="rounded-md bg-warning/10 px-3 py-2 text-[12px] text-warning">
-              {t('import:envWarningModel')}
-            </div>
-          )}
+            {errorMsg && (
+              <div className="flex shrink-0 items-start gap-2 rounded-md bg-cut/10 px-3 py-2 text-[12px] text-cut">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span className="min-w-0 flex-1 break-words">{errorMsg}</span>
+              </div>
+            )}
+          </div>
 
-          {errorMsg && (
-            <div className="flex items-start gap-2 rounded-md bg-cut/10 px-3 py-2 text-[12px] text-cut">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span className="min-w-0 flex-1 break-words">{errorMsg}</span>
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3.5">
             <Button variant="ghost" size="md" onClick={() => setImportOpen(false)}>
               {t('common:cancel')}
             </Button>

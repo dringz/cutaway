@@ -82,7 +82,7 @@ export class JobQueue {
     if (this.explicitConcurrency !== undefined) {
       return this.explicitConcurrency;
     }
-    const raw = process.env.CUTSCOPE_JOB_CONCURRENCY;
+    const raw = process.env.CUTAWAY_JOB_CONCURRENCY || process.env.CUTSCOPE_JOB_CONCURRENCY;
     const parsed = raw ? Number.parseInt(raw, 10) : NaN;
     return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
   }

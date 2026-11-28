@@ -104,14 +104,17 @@ export function CommandPalette(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent hideClose className="max-w-[540px] p-0 overflow-hidden">
+      <DialogContent
+        hideClose
+        className="top-[14vh] flex h-[420px] max-h-[72vh] w-[560px] max-w-[92vw] translate-y-0 flex-col overflow-hidden p-0"
+      >
         <DialogTitle className="sr-only">{t('menu:commandPalette.title')}</DialogTitle>
         <DialogDescription className="sr-only">
           {t('menu:commandPalette.placeholder')}
         </DialogDescription>
 
         {/* Search Input */}
-        <div className="flex h-12 items-center gap-2.5 border-b border-line px-3.5">
+        <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
           <Search className="h-4 w-4 shrink-0 text-fg-3" strokeWidth={1.75} />
           <input
             ref={inputRef}
@@ -120,7 +123,7 @@ export function CommandPalette(): React.JSX.Element {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('menu:commandPalette.placeholder')}
-            className="h-full w-full bg-transparent text-[14px] text-fg-1 placeholder:text-fg-3 outline-none"
+            className="h-full w-full bg-transparent text-[14px] text-fg-1 placeholder:text-fg-3 outline-none select-text"
           />
           <kbd className="shrink-0 rounded-sm border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg-3">
             Esc
@@ -128,7 +131,7 @@ export function CommandPalette(): React.JSX.Element {
         </div>
 
         {/* Results */}
-        <div ref={listRef} className="max-h-[360px] overflow-y-auto p-1.5">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
             <div className="py-10 text-center text-[13px] text-fg-3">
               {t('menu:commandPalette.empty')}

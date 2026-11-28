@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import type { ShotSegment } from '@shared/types';
+import { usePrefsStore } from '@/state/prefsStore';
 
 export type ImportTab = 'upload' | 'local-path';
+export type AppPage = 'workspace' | 'library' | 'settings';
 
 export type TimelineZoomAction =
   | { type: 'in' }
@@ -12,6 +14,9 @@ export type TimelineZoomAction =
 export type TimelineZoomHandler = (action: TimelineZoomAction) => void;
 
 export interface UIStore {
+  activePage: AppPage;
+  previousPage: 'workspace' | 'library';
+  settingsSection: string;
   importOpen: boolean;
   importInitialTab: ImportTab;
   pendingDropFiles: File[];
@@ -25,6 +30,9 @@ export interface UIStore {
   timelineZoomHandler: TimelineZoomHandler | null;
   timelineZoomCommand: { action: TimelineZoomAction; seq: number } | null;
 
+  setActivePage: (page: AppPage) => void;
+  toggleSettingsPage: () => void;
+  setSettingsSection: (section: string) => void;
   openImport: (tab?: ImportTab, files?: File[]) => void;
   setImportOpen: (open: boolean) => void;
   setImportInitialTab: (tab: ImportTab) => void;
@@ -45,7 +53,20 @@ export interface UIStore {
 
 let zoomCommandSeq = 0;
 
+function getInitialStartupPage(): 'workspace' | 'library' {
+  try {
+    return usePrefsStore.getState().startupPage === 'library' ? 'library' : 'workspace';
+  } catch {
+    return 'workspace';
+  }
+}
+
+const initialStartupPage = getInitialStartupPage();
+
 export const useUIStore = create<UIStore>((set, get) => ({
+  activePage: initialStartupPage,
+  previousPage: initialStartupPage,
+  settingsSection: 'appearance',
   importOpen: false,
   importInitialTab: 'upload',
   pendingDropFiles: [],
@@ -58,6 +79,35 @@ export const useUIStore = create<UIStore>((set, get) => ({
   editingNoteShotIndex: null,
   timelineZoomHandler: null,
   timelineZoomCommand: null,
+
+  setActivePage: (page) => {
+    set((s) => {
+      if (page === 'settings') {
+        return {
+          activePage: 'settings',
+          previousPage: s.activePage === 'settings' ? s.previousPage : s.activePage,
+        };
+      }
+      return {
+        activePage: page,
+        previousPage: page,
+      };
+    });
+  },
+
+  toggleSettingsPage: () => {
+    set((s) => {
+      if (s.activePage === 'settings') {
+        return { activePage: s.previousPage };
+      }
+      return {
+        activePage: 'settings',
+        previousPage: s.activePage,
+      };
+    });
+  },
+
+  setSettingsSection: (settingsSection) => set({ settingsSection }),
 
   openImport: (tab = 'upload', files) => {
     set({

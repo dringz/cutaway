@@ -153,9 +153,18 @@ export interface JobsStore {
   clearFinishedJobs: () => Promise<void>;
 }
 
+interface QueuedUploadTask {
+  tempId: string;
+  file: File;
+  title: string;
+  cancelled: boolean;
+}
+
 let clientUploadSeq = 0;
 let activeUnsubscribeSse: (() => void) | null = null;
 const uploadAbortHandlers = new Map<string, () => void>();
+const pendingUploadQueue: QueuedUploadTask[] = [];
+let activeUploadTempId: string | null = null;
 const handledDoneJobIds = new Set<string>();
 
 function mergeServerEventIntoJob(existing: JobItem | undefined, event: AnalysisJobEvent): JobItem {
@@ -196,7 +205,7 @@ function dispatchCompletionNotification(title: string): void {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     new Notification(title, {
-      body: 'Analysis complete — ready in CutScope.',
+      body: 'Analysis complete — ready in Cutaway.',
     });
   } catch {
     // Ignore notification restrictions
@@ -240,6 +249,160 @@ export const useJobsStore = create<JobsStore>((set, get) => {
         });
 
       dispatchCompletionNotification(nextJob.title);
+    }
+  };
+
+  /**
+   * Serializes file uploads (concurrency = 1) so multiple queued uploads never
+   * saturate browser HTTP/1.1 connections and starve `<video>` streaming.
+   */
+  const drainUploadQueue = () => {
+    if (activeUploadTempId !== null) return;
+
+    while (pendingUploadQueue.length > 0) {
+      const nextTask = pendingUploadQueue.shift()!;
+      if (nextTask.cancelled || !get().jobs[nextTask.tempId]) {
+        uploadAbortHandlers.delete(nextTask.tempId);
+        continue;
+      }
+
+      const { tempId, file, title } = nextTask;
+      activeUploadTempId = tempId;
+
+      set((s) => {
+        const target = s.jobs[tempId];
+        if (!target || target.stage !== 'uploading') return s;
+        return {
+          jobs: {
+            ...s.jobs,
+            [tempId]: {
+              ...target,
+              message: 'Uploading video…',
+              messageKey: 'jobs:stage.uploading',
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        };
+      });
+
+      const handle = uploadAnalysisWithProgress(file, title, (ratio) => {
+        set((s) => {
+          const target = s.jobs[tempId];
+          if (!target || target.stage !== 'uploading') return s;
+          return {
+            jobs: {
+              ...s.jobs,
+              [tempId]: {
+                ...target,
+                uploadProgress: ratio,
+                progress: Math.round(ratio * 100),
+                updatedAt: new Date().toISOString(),
+              },
+            },
+          };
+        });
+      });
+
+      uploadAbortHandlers.set(tempId, handle.abort);
+
+      void handle.promise
+        .then(({ jobId }) => {
+          uploadAbortHandlers.delete(tempId);
+
+          set((s) => {
+            const tempJob = s.jobs[tempId];
+            const existingServerJob = s.jobs[jobId];
+            const nextJobs = { ...s.jobs };
+            delete nextJobs[tempId];
+
+            const now = new Date().toISOString();
+            const bridged: JobItem = existingServerJob
+              ? {
+                  ...existingServerJob,
+                  localCoverUrl: existingServerJob.localCoverUrl ?? tempJob?.localCoverUrl,
+                  sourceFile: existingServerJob.sourceFile ?? file,
+                }
+              : {
+                  jobId,
+                  stage: 'queued',
+                  progress: 0,
+                  message: 'Queued for analysis…',
+                  messageKey: 'jobs:stage.queued',
+                  title: tempJob?.title ?? title,
+                  createdAt: tempJob?.createdAt ?? now,
+                  updatedAt: now,
+                  isClientUpload: false,
+                  localCoverUrl: tempJob?.localCoverUrl,
+                  sourceFile: file,
+                };
+
+            nextJobs[jobId] = bridged;
+
+            const replacedOrder = s.order.map((id) => (id === tempId ? jobId : id));
+            const dedupedOrder = Array.from(new Set(replacedOrder));
+            if (!dedupedOrder.includes(jobId)) {
+              dedupedOrder.unshift(jobId);
+            }
+
+            return { jobs: nextJobs, order: dedupedOrder };
+          });
+
+          // Keep job detail selection pointing to the real server jobId
+          if (useAnalysisStore.getState().selectedJobId === tempId) {
+            useAnalysisStore.getState().setSelectedJobId(jobId);
+          }
+        })
+        .catch((err) => {
+          uploadAbortHandlers.delete(tempId);
+
+          if (err instanceof ApiError && err.code === 'UPLOAD_CANCELLED') {
+            set((s) => {
+              const target = s.jobs[tempId];
+              if (!target) return s;
+              return {
+                jobs: {
+                  ...s.jobs,
+                  [tempId]: {
+                    ...target,
+                    stage: 'cancelled',
+                    message: 'Upload cancelled',
+                    messageKey: 'jobs:stage.cancelled',
+                    updatedAt: new Date().toISOString(),
+                  },
+                },
+              };
+            });
+            return;
+          }
+
+          const message = err instanceof Error ? err.message : 'Upload failed';
+          const errorCode = err instanceof ApiError ? err.code : 'UPLOAD_FAILED';
+          set((s) => {
+            const target = s.jobs[tempId];
+            if (!target) return s;
+            return {
+              jobs: {
+                ...s.jobs,
+                [tempId]: {
+                  ...target,
+                  stage: 'error',
+                  message,
+                  error: message,
+                  errorCode,
+                  updatedAt: new Date().toISOString(),
+                },
+              },
+            };
+          });
+        })
+        .finally(() => {
+          if (activeUploadTempId === tempId) {
+            activeUploadTempId = null;
+          }
+          drainUploadQueue();
+        });
+
+      return;
     }
   };
 
@@ -308,14 +471,16 @@ export const useJobsStore = create<JobsStore>((set, get) => {
         const tempId = `upload-${Date.now()}-${clientUploadSeq}`;
         const title = singleFileCustomTitle || stripExtension(file.name);
         const nowIso = new Date().toISOString();
+        const isQueuedBehindActive =
+          activeUploadTempId !== null || pendingUploadQueue.length > 0;
 
         const initialJob: JobItem = {
           jobId: tempId,
           stage: 'uploading',
           progress: 0,
           uploadProgress: 0,
-          message: 'Uploading video…',
-          messageKey: 'jobs:stage.uploading',
+          message: isQueuedBehindActive ? 'Queued for upload…' : 'Uploading video…',
+          messageKey: isQueuedBehindActive ? 'jobs:stage.queued' : 'jobs:stage.uploading',
           title,
           createdAt: nowIso,
           updatedAt: nowIso,
@@ -348,17 +513,31 @@ export const useJobsStore = create<JobsStore>((set, get) => {
           });
         });
 
-        const handle = uploadAnalysisWithProgress(file, title, (ratio) => {
+        const task: QueuedUploadTask = {
+          tempId,
+          file,
+          title,
+          cancelled: false,
+        };
+
+        uploadAbortHandlers.set(tempId, () => {
+          task.cancelled = true;
+          const idx = pendingUploadQueue.indexOf(task);
+          if (idx !== -1) {
+            pendingUploadQueue.splice(idx, 1);
+          }
+          uploadAbortHandlers.delete(tempId);
           set((s) => {
             const target = s.jobs[tempId];
-            if (!target || target.stage !== 'uploading') return s;
+            if (!target) return s;
             return {
               jobs: {
                 ...s.jobs,
                 [tempId]: {
                   ...target,
-                  uploadProgress: ratio,
-                  progress: Math.round(ratio * 100),
+                  stage: 'cancelled',
+                  message: 'Upload cancelled',
+                  messageKey: 'jobs:stage.cancelled',
                   updatedAt: new Date().toISOString(),
                 },
               },
@@ -366,99 +545,10 @@ export const useJobsStore = create<JobsStore>((set, get) => {
           });
         });
 
-        uploadAbortHandlers.set(tempId, handle.abort);
-
-        void handle.promise
-          .then(({ jobId }) => {
-            uploadAbortHandlers.delete(tempId);
-
-            set((s) => {
-              const tempJob = s.jobs[tempId];
-              const existingServerJob = s.jobs[jobId];
-              const nextJobs = { ...s.jobs };
-              delete nextJobs[tempId];
-
-              const now = new Date().toISOString();
-              const bridged: JobItem = existingServerJob
-                ? {
-                    ...existingServerJob,
-                    localCoverUrl: existingServerJob.localCoverUrl ?? tempJob?.localCoverUrl,
-                    sourceFile: existingServerJob.sourceFile ?? file,
-                  }
-                : {
-                    jobId,
-                    stage: 'queued',
-                    progress: 0,
-                    message: 'Queued for analysis…',
-                    messageKey: 'jobs:stage.queued',
-                    title: tempJob?.title ?? title,
-                    createdAt: tempJob?.createdAt ?? now,
-                    updatedAt: now,
-                    isClientUpload: false,
-                    localCoverUrl: tempJob?.localCoverUrl,
-                    sourceFile: file,
-                  };
-
-              nextJobs[jobId] = bridged;
-
-              const replacedOrder = s.order.map((id) => (id === tempId ? jobId : id));
-              const dedupedOrder = Array.from(new Set(replacedOrder));
-              if (!dedupedOrder.includes(jobId)) {
-                dedupedOrder.unshift(jobId);
-              }
-
-              return { jobs: nextJobs, order: dedupedOrder };
-            });
-
-            // Keep job detail selection pointing to the real server jobId
-            if (useAnalysisStore.getState().selectedJobId === tempId) {
-              useAnalysisStore.getState().setSelectedJobId(jobId);
-            }
-          })
-          .catch((err) => {
-            uploadAbortHandlers.delete(tempId);
-
-            if (err instanceof ApiError && err.code === 'UPLOAD_CANCELLED') {
-              set((s) => {
-                const target = s.jobs[tempId];
-                if (!target) return s;
-                return {
-                  jobs: {
-                    ...s.jobs,
-                    [tempId]: {
-                      ...target,
-                      stage: 'cancelled',
-                      message: 'Upload cancelled',
-                      messageKey: 'jobs:stage.cancelled',
-                      updatedAt: new Date().toISOString(),
-                    },
-                  },
-                };
-              });
-              return;
-            }
-
-            const message = err instanceof Error ? err.message : 'Upload failed';
-            const errorCode = err instanceof ApiError ? err.code : 'UPLOAD_FAILED';
-            set((s) => {
-              const target = s.jobs[tempId];
-              if (!target) return s;
-              return {
-                jobs: {
-                  ...s.jobs,
-                  [tempId]: {
-                    ...target,
-                    stage: 'error',
-                    message,
-                    error: message,
-                    errorCode,
-                    updatedAt: new Date().toISOString(),
-                  },
-                },
-              };
-            });
-          });
+        pendingUploadQueue.push(task);
       }
+
+      drainUploadQueue();
 
       return tempIds;
     },

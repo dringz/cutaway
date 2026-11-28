@@ -15,6 +15,9 @@ import { usePlaybackStore } from '@/state/playbackStore';
 import { usePrefsStore } from '@/state/prefsStore';
 import { useUIStore } from '@/state/uiStore';
 import { TopBar } from '@/components/TopBar';
+import { ActivityRail } from '@/components/layout/ActivityRail';
+import { LibraryPage } from '@/components/library/LibraryPage';
+import { SettingsPage } from '@/components/settings/SettingsPage';
 import { LibrarySidebar } from '@/components/LibrarySidebar';
 import { InspectorPanel } from '@/components/InspectorPanel';
 import { VideoStage } from '@/components/VideoStage';
@@ -155,6 +158,7 @@ export function WorkspaceLayout(): React.JSX.Element {
   const libraryLoading = useAnalysisStore((s) => s.libraryLoading);
   const showPendingProgress = useAnalysisStore((s) => s.showPendingProgress);
   const selectedJobId = useAnalysisStore((s) => s.selectedJobId);
+  const activePage = useUIStore((s) => s.activePage);
 
   const viewMode = usePrefsStore((s) => s.viewMode);
   const showLibrary = usePrefsStore((s) => s.showLibrary);
@@ -178,12 +182,12 @@ export function WorkspaceLayout(): React.JSX.Element {
   const [isModeTransitioning, setIsModeTransitioning] = React.useState(false);
   const prevViewModeRef = React.useRef(viewMode);
 
-  // Pause video playback if user inspects an active job progress view
+  // Pause video playback if user inspects an active job progress view or switches away from workspace
   React.useEffect(() => {
-    if (selectedJobId && usePlaybackStore.getState().isPlaying) {
+    if ((selectedJobId || activePage !== 'workspace') && usePlaybackStore.getState().isPlaying) {
       usePlaybackStore.getState().pause();
     }
-  }, [selectedJobId]);
+  }, [selectedJobId, activePage]);
 
   const hasAnalysis = analysis !== null;
 
@@ -286,15 +290,23 @@ export function WorkspaceLayout(): React.JSX.Element {
   const showEmpty = !hasAnalysis && !selectedJobId && !libraryLoading && summaries.length === 0;
 
   return (
-    <div className="flex h-full w-full flex-col gap-[var(--panel-gap)] overflow-hidden bg-app p-[var(--panel-gap)]">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-app">
       <TopBar />
 
-      <div className="min-h-0 flex-1">
-        <Group
-          orientation="horizontal"
-          className="h-full w-full"
-          onLayoutChanged={handleOuterLayoutChanged}
-        >
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <ActivityRail />
+
+        <main className="min-h-0 min-w-0 flex-1 pb-[var(--panel-gap)] pr-[var(--panel-gap)]">
+          {activePage === 'library' ? (
+            <LibraryPage />
+          ) : activePage === 'settings' ? (
+            <SettingsPage />
+          ) : (
+            <Group
+              orientation="horizontal"
+              className="h-full w-full"
+              onLayoutChanged={handleOuterLayoutChanged}
+            >
           {/* Slot 0: Library Sidebar */}
           {showLibrary && (
             <>
@@ -436,7 +448,9 @@ export function WorkspaceLayout(): React.JSX.Element {
               </Panel>
             </>
           )}
-        </Group>
+            </Group>
+          )}
+        </main>
       </div>
     </div>
   );

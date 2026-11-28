@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import {
   buildShots,
   computeShotMetrics,
@@ -33,6 +35,11 @@ import {
 } from './jobQueue.js';
 import { ensureModel } from './modelManager.js';
 import { predictCutProbabilities } from './transnetv2.js';
+import type {
+  AnalysisWorkerControlMessage,
+  AnalysisWorkerData,
+  AnalysisWorkerMessage,
+} from './analysisWorker.js';
 
 export type { JobEventListener } from './jobQueue.js';
 
@@ -450,6 +457,7 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
     const detail: AnalysisDetail = {
       id: analysisId,
       title,
+      groupId: null,
       sourceType: options.sourceType,
       videoPath: resolvedPath,
       durationSec: Math.round(effectiveDurationSec * 1000) / 1000,
@@ -510,6 +518,142 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
   }
 }
 
+const WORKER_ABORT_KILL_TIMEOUT_MS = 5000;
+
+function resolveWorkerUrl(): URL {
+  const currentFilePath = fileURLToPath(import.meta.url);
+  const isCompiledJs = currentFilePath.endsWith('.js') || currentFilePath.endsWith('.mjs');
+  return new URL(isCompiledJs ? './analysisWorker.js' : './analysisWorker.ts', import.meta.url);
+}
+
+async function runAnalysisInWorker(options: AnalyzeVideoOptions): Promise<AnalysisDetail> {
+  if (process.env.VITEST) {
+    return analyzeVideo(options);
+  }
+
+  if (options.signal?.aborted) {
+    throw createAbortError(options.signal.reason);
+  }
+
+  const workerData: AnalysisWorkerData = {
+    filePath: options.filePath,
+    sourceType: options.sourceType,
+    title: options.title ?? '',
+    analysisId: options.analysisId ?? crypto.randomUUID(),
+    jobId: options.jobId ?? crypto.randomUUID(),
+  };
+
+  let worker: Worker;
+  try {
+    worker = new Worker(resolveWorkerUrl(), { workerData });
+  } catch (err) {
+    console.warn('[cutaway] Falling back to in-process analysis (worker spawn failed):', err);
+    return analyzeVideo(options);
+  }
+
+  return new Promise<AnalysisDetail>((resolve, reject) => {
+    let settled = false;
+    let receivedAnyMessage = false;
+    let killTimer: NodeJS.Timeout | null = null;
+    const signal = options.signal;
+
+    const cleanup = () => {
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      try {
+        worker.postMessage({ type: 'abort' } satisfies AnalysisWorkerControlMessage);
+      } catch {
+        // Ignore if worker already closed
+      }
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          void worker.terminate().catch(() => undefined);
+          if (!settled) {
+            settled = true;
+            cleanup();
+            reject(createAbortError(signal?.reason));
+          }
+        }, WORKER_ABORT_KILL_TIMEOUT_MS);
+        killTimer.unref?.();
+      }
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    worker.on('message', (msg: AnalysisWorkerMessage) => {
+      receivedAnyMessage = true;
+      if (msg.type === 'event') {
+        options.onEvent?.(msg.event);
+        return;
+      }
+      if (msg.type === 'done') {
+        if (!settled) {
+          settled = true;
+          cleanup();
+          resolve(msg.detail);
+        }
+        return;
+      }
+      if (msg.type === 'error') {
+        if (!settled) {
+          settled = true;
+          cleanup();
+          if (msg.aborted || signal?.aborted) {
+            reject(createAbortError(msg.message));
+          } else {
+            const err = new Error(msg.message) as Error & { code?: string };
+            if (msg.name) err.name = msg.name;
+            if (msg.code) err.code = msg.code;
+            reject(err);
+          }
+        }
+      }
+    });
+
+    worker.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (signal?.aborted) {
+        reject(createAbortError(signal.reason));
+        return;
+      }
+      // If the worker failed during boot (e.g. dev TS loader mismatch), fall back cleanly
+      if (!receivedAnyMessage) {
+        console.warn('[cutaway] Worker failed on startup, falling back to in-process analysis:', err);
+        analyzeVideo(options).then(resolve, reject);
+        return;
+      }
+      reject(err);
+    });
+
+    worker.on('exit', (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (signal?.aborted) {
+        reject(createAbortError(signal.reason));
+        return;
+      }
+      if (!receivedAnyMessage && code !== 0) {
+        console.warn(
+          `[cutaway] Worker exited (${code}) before starting, falling back to in-process analysis`,
+        );
+        analyzeVideo(options).then(resolve, reject);
+        return;
+      }
+      reject(new Error(`Analysis worker exited unexpectedly (code ${code})`));
+    });
+  });
+}
+
 export function startAnalysisJob(options: {
   filePath: string;
   sourceType: AnalysisSourceType;
@@ -532,7 +676,7 @@ export function startAnalysisJob(options: {
       await fsp.rm(analysisDir, { recursive: true, force: true }).catch(() => undefined);
     },
     run: async (ctx) => {
-      await analyzeVideo({
+      await runAnalysisInWorker({
         filePath: resolvedPath,
         sourceType: options.sourceType,
         title,

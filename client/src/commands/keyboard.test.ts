@@ -25,6 +25,7 @@ function makeEvent(overrides: Partial<KeyboardEventLike>): KeyboardEventLike {
 
 function makeCtx(overrides?: Partial<CommandContext>): CommandContext {
   return {
+    activePage: 'workspace',
     analysis: null,
     activeId: null,
     shots: [],
@@ -223,5 +224,17 @@ describe('keyboard matching and editable target suppression', () => {
     expect(findMatchingCommand(paletteEvent, commands, modalCtx, { mac: false })?.id).toBe(
       'view.commandPalette',
     );
+  });
+
+  it('matches navigation shortcuts Mod+1, Mod+2, and Mod+,', () => {
+    expect(formatShortcut('Mod+1', true)).toBe('⌘1');
+    expect(formatShortcut('Mod+2', false)).toBe('Ctrl+2');
+    expect(formatShortcut('Mod+,', true)).toBe('⌘,');
+    expect(formatShortcut('Mod+,', false)).toBe('Ctrl+,');
+
+    expect(matchesShortcut(makeEvent({ key: '1', ctrlKey: true }), 'Mod+1', false)).toBe(true);
+    expect(matchesShortcut(makeEvent({ key: '2', metaKey: true }), 'Mod+2', true)).toBe(true);
+    expect(matchesShortcut(makeEvent({ key: ',', ctrlKey: true }), 'Mod+,', false)).toBe(true);
+    expect(matchesShortcut(makeEvent({ key: ',', metaKey: true }), 'Mod+,', true)).toBe(true);
   });
 });

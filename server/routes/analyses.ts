@@ -16,6 +16,8 @@ import {
   deleteAnalysis,
   getAnalysis,
   getAnalysisDir,
+  getDataDir,
+  getGroup,
   listAnalyses,
   restoreAnalysis,
   updateAnalysis,
@@ -95,7 +97,7 @@ export function createApiRoutes(): Hono {
   api.get('/health', async (c) => {
     const ffmpeg = await checkFfmpegAvailable();
     const model = getModelStatus();
-    return c.json({ ok: true, ffmpeg, model });
+    return c.json({ ok: true, ffmpeg, model, dataDir: getDataDir() });
   });
 
   api.get('/model/status', (c) => {
@@ -297,6 +299,15 @@ export function createApiRoutes(): Hono {
       patch = (await c.req.json()) as UpdateAnalysisPatch;
     } catch {
       return c.json(apiError('Invalid JSON request body', 'INVALID_JSON'), 400);
+    }
+
+    if (typeof patch.groupId === 'string' && patch.groupId.trim().length > 0) {
+      if (!getGroup(patch.groupId.trim())) {
+        return c.json(
+          apiError('Group not found', 'GROUP_NOT_FOUND', { id: patch.groupId.trim() }),
+          404,
+        );
+      }
     }
 
     const updated = updateAnalysis(id, patch);

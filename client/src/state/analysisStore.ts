@@ -12,6 +12,7 @@ import {
 import type {
   AnalysisDetail,
   AnalysisDoc,
+  AnalysisGroup,
   AnalysisSummary,
   CutDetectionConfig,
   ModelStatus,
@@ -21,14 +22,20 @@ import type {
   UpdateAnalysisPatch,
 } from '@shared/types';
 import {
+  batchAssignGroup,
+  createGroup as apiCreateGroup,
   deleteAnalysis,
+  deleteGroup as apiDeleteGroup,
   downloadModel,
   getAnalysis,
   getHealth,
   getModelStatus,
   listAnalyses,
+  listGroups,
   patchAnalysis,
+  reorderGroups as apiReorderGroups,
   restoreAnalysis,
+  updateGroup as apiUpdateGroup,
 } from '@/lib/api';
 import { analysisCache, preloadImage } from '@/lib/analysisCache';
 import { areDocsEqual, cloneAnalysisDoc, type HistoryEntry } from '@/lib/history';
@@ -66,6 +73,7 @@ export interface AnalysisStore {
   metrics: ShotMetrics | null;
   pacingCurve: PacingPoint[];
   summaries: AnalysisSummary[];
+  groups: AnalysisGroup[];
   libraryLoading: boolean;
   highlightedBucketId: string | null;
   saveState: SaveState;
@@ -74,11 +82,19 @@ export interface AnalysisStore {
   selectedJobId: string | null;
   ffmpegOk: boolean | null;
   modelStatus: ModelStatus | null;
+  dataDir: string | null;
 
   fetchHealth: () => Promise<void>;
   refreshModelStatus: () => Promise<ModelStatus | null>;
   triggerModelDownload: () => Promise<void>;
   refreshLibrary: () => Promise<AnalysisSummary[]>;
+  refreshGroups: () => Promise<AnalysisGroup[]>;
+  createGroup: (name: string, color?: string | null) => Promise<AnalysisGroup>;
+  renameGroup: (id: string, name: string) => Promise<AnalysisGroup>;
+  updateGroupColor: (id: string, color: string | null) => Promise<AnalysisGroup>;
+  deleteGroup: (id: string) => Promise<void>;
+  reorderGroups: (orderedIds: string[]) => Promise<void>;
+  moveAnalysesToGroup: (ids: string[], groupId: string | null) => Promise<void>;
   selectAnalysis: (id: string) => Promise<void>;
   setSelectedJobId: (jobId: string | null) => void;
   markNewlyCompleted: (analysisId: string) => void;
@@ -219,6 +235,7 @@ function detailToSummary(detail: AnalysisDetail, metrics?: ShotMetrics | null): 
   return {
     id: detail.id,
     title: detail.title,
+    groupId: detail.groupId ?? null,
     sourceType: detail.sourceType,
     durationSec: detail.durationSec,
     fps: detail.fps,
@@ -247,6 +264,7 @@ function syncSummaryList(
     return {
       ...item,
       title: detail.title,
+      groupId: detail.groupId ?? null,
       shotCount: metrics?.shotCount ?? item.shotCount,
       asl: metrics?.asl ?? item.asl,
       cpm: metrics?.cpm ?? item.cpm,
@@ -412,6 +430,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
     metrics: null,
     pacingCurve: [],
     summaries: [],
+    groups: [],
     libraryLoading: true,
     highlightedBucketId: null,
     saveState: 'idle',
@@ -420,11 +439,16 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
     selectedJobId: null,
     ffmpegOk: null,
     modelStatus: null,
+    dataDir: null,
 
     fetchHealth: async () => {
       try {
         const health = await getHealth();
-        set({ ffmpegOk: health.ffmpeg, modelStatus: health.model });
+        set({
+          ffmpegOk: health.ffmpeg,
+          modelStatus: health.model,
+          dataDir: health.dataDir ?? null,
+        });
         if (health.model.downloading) {
           startModelPolling();
         }
@@ -480,11 +504,143 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
     refreshLibrary: async () => {
       set({ libraryLoading: true });
       try {
-        const items = await listAnalyses();
-        set({ summaries: items, libraryLoading: false });
+        const [items, groups] = await Promise.all([
+          listAnalyses(),
+          listGroups().catch(() => get().groups),
+        ]);
+        set({ summaries: items, groups, libraryLoading: false });
         return items;
       } catch (err) {
         set({ libraryLoading: false });
+        throw err;
+      }
+    },
+
+    refreshGroups: async () => {
+      const groups = await listGroups();
+      set({ groups });
+      return groups;
+    },
+
+    createGroup: async (name, color) => {
+      const created = await apiCreateGroup(name, color);
+      set((s) => ({
+        groups: [...s.groups.filter((g) => g.id !== created.id), created].sort(
+          (a, b) => a.sortOrder - b.sortOrder,
+        ),
+      }));
+      return created;
+    },
+
+    renameGroup: async (id, name) => {
+      const updated = await apiUpdateGroup(id, { name });
+      set((s) => ({
+        groups: s.groups.map((g) => (g.id === id ? updated : g)),
+      }));
+      return updated;
+    },
+
+    updateGroupColor: async (id, color) => {
+      const updated = await apiUpdateGroup(id, { color });
+      set((s) => ({
+        groups: s.groups.map((g) => (g.id === id ? updated : g)),
+      }));
+      return updated;
+    },
+
+    deleteGroup: async (id) => {
+      await apiDeleteGroup(id);
+      const affectedIds = get()
+        .summaries.filter((item) => item.groupId === id)
+        .map((item) => item.id);
+      for (const affectedId of affectedIds) {
+        if (analysisCache.has(affectedId)) {
+          const cached = analysisCache.get(affectedId);
+          if (cached && cached.groupId === id) {
+            analysisCache.set(affectedId, { ...cached, groupId: null });
+          }
+        }
+      }
+      set((s) => ({
+        groups: s.groups.filter((g) => g.id !== id),
+        summaries: s.summaries.map((item) =>
+          item.groupId === id ? { ...item, groupId: null } : item,
+        ),
+        analysis:
+          s.analysis && s.analysis.groupId === id
+            ? { ...s.analysis, groupId: null }
+            : s.analysis,
+      }));
+    },
+
+    reorderGroups: async (orderedIds) => {
+      const prevGroups = get().groups;
+      const byId = new Map(prevGroups.map((g) => [g.id, g]));
+      const nextGroups: AnalysisGroup[] = [];
+      const seen = new Set<string>();
+      for (const id of orderedIds) {
+        const g = byId.get(id);
+        if (g && !seen.has(id)) {
+          seen.add(id);
+          nextGroups.push({ ...g, sortOrder: nextGroups.length });
+        }
+      }
+      for (const g of prevGroups) {
+        if (!seen.has(g.id)) {
+          seen.add(g.id);
+          nextGroups.push({ ...g, sortOrder: nextGroups.length });
+        }
+      }
+
+      set({ groups: nextGroups });
+      try {
+        const serverGroups = await apiReorderGroups(orderedIds);
+        set({ groups: serverGroups });
+      } catch (err) {
+        set({ groups: prevGroups });
+        throw err;
+      }
+    },
+
+    moveAnalysesToGroup: async (ids, groupId) => {
+      const uniqueIds = Array.from(new Set(ids.filter((id) => Boolean(id))));
+      if (uniqueIds.length === 0) return;
+
+      const idSet = new Set(uniqueIds);
+      const prevSummaries = get().summaries;
+      const prevAnalysis = get().analysis;
+
+      for (const id of uniqueIds) {
+        if (analysisCache.has(id)) {
+          const cached = analysisCache.get(id);
+          if (cached) {
+            analysisCache.set(id, { ...cached, groupId });
+          }
+        }
+      }
+
+      set((s) => ({
+        summaries: s.summaries.map((item) =>
+          idSet.has(item.id) ? { ...item, groupId } : item,
+        ),
+        analysis:
+          s.analysis && idSet.has(s.analysis.id)
+            ? { ...s.analysis, groupId }
+            : s.analysis,
+      }));
+
+      try {
+        await batchAssignGroup(uniqueIds, groupId);
+      } catch (err) {
+        for (const summary of prevSummaries) {
+          if (idSet.has(summary.id) && analysisCache.has(summary.id)) {
+            const cached = analysisCache.get(summary.id);
+            if (cached) {
+              analysisCache.set(summary.id, { ...cached, groupId: summary.groupId });
+            }
+          }
+        }
+        set({ summaries: prevSummaries, analysis: prevAnalysis });
         throw err;
       }
     },

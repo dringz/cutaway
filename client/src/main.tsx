@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@/i18n';
 import { applyLanguage } from '@/i18n';
 import { installKeyboardListener, isEditableTarget } from '@/commands/keyboard';
+import { syncElectronTitleBarOverlay } from '@/lib/desktop';
 import { installUnloadFlushHandlers } from '@/state/analysisStore';
 import {
   applyDensityToDom,
@@ -20,13 +21,21 @@ applyLanguage(initialPrefs.language);
 applyDensityToDom(initialPrefs.density);
 applyThemeToDom(initialPrefs.theme);
 applyPointerCursorToDom(initialPrefs.pointerCursor);
+syncElectronTitleBarOverlay(initialPrefs.theme, initialPrefs.density);
 
-// Keep i18next & <html lang> synced whenever language preference changes
+// Keep i18next, <html lang>, and Electron titleBarOverlay synced whenever preferences change
 let prevLanguage = initialPrefs.language;
+let prevTheme = initialPrefs.theme;
+let prevDensity = initialPrefs.density;
 usePrefsStore.subscribe((state) => {
   if (state.language !== prevLanguage) {
     prevLanguage = state.language;
     applyLanguage(state.language);
+  }
+  if (state.theme !== prevTheme || state.density !== prevDensity) {
+    prevTheme = state.theme;
+    prevDensity = state.density;
+    syncElectronTitleBarOverlay(state.theme, state.density);
   }
 });
 

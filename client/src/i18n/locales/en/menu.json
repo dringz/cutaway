@@ -38,6 +38,9 @@
     "toggleCut": "Toggle Cut at Playhead",
     "resetManualEdits": "Reset Manual Edits",
     "resetConfig": "Reset Detection Parameters",
+    "navWorkspace": "Workspace",
+    "navLibrary": "Library",
+    "navSettings": "Settings…",
     "modeWorkbench": "Workbench",
     "modeStoryboard": "Storyboard",
     "modeMonitor": "Monitor",
@@ -57,6 +60,10 @@
     "themeMist": "Mist Gray",
     "themeGraphite": "Graphite Gray",
     "themeObsidian": "Obsidian Dark",
+    "themePaperNeutral": "Paper Neutral",
+    "themeMistNeutral": "Mist Neutral",
+    "themeGraphiteNeutral": "Graphite Neutral",
+    "themeObsidianNeutral": "Obsidian Neutral",
     "togglePointerCursor": "Pointer Cursor on Controls",
     "langSystem": "Follow System",
     "langZhCN": "简体中文",
@@ -71,7 +78,7 @@
     "rate": "{{rate}}×",
     "shortcuts": "Keyboard Shortcuts",
     "runtimeStatus": "Runtime & Model Status",
-    "about": "About CutScope"
+    "about": "About Cutaway"
   },
   "context": {
     "open": "Open",
@@ -116,9 +123,11 @@
     "empty": "No matching commands"
   },
   "about": {
-    "title": "About CutScope",
-    "version": "Version {{version}}",
+    "title": "About Cutaway",
+    "version": "v{{version}}",
+    "tagline": "Neural cut analysis & timeline visualizer for trailers.",
     "description": "Local trailer pacing and shot analysis workbench powered by TransNetV2 and FFmpeg.",
+    "stack": "TransNetV2 · ONNX Runtime · FFmpeg",
     "runtimeTitle": "Runtime & Model Status",
     "ffmpeg": "FFmpeg",
     "ffmpegReady": "Available",

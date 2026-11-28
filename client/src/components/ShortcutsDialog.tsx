@@ -64,8 +64,8 @@ export function ShortcutsDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-[540px] p-0 overflow-hidden">
-        <div className="p-5 pb-3">
+      <DialogContent className="flex h-[560px] max-h-[82vh] w-[560px] max-w-[92vw] flex-col overflow-hidden p-0">
+        <div className="shrink-0 p-5 pb-3">
           <DialogHeader>
             <DialogTitle>{t('menu:shortcuts.title')}</DialogTitle>
             <DialogDescription>{t('menu:shortcuts.description')}</DialogDescription>
@@ -82,7 +82,7 @@ export function ShortcutsDialog(): React.JSX.Element {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('menu:shortcuts.searchPlaceholder')}
-              className="h-9 w-full rounded-md border border-line-strong bg-surface-2 pl-9 pr-8 text-[13px] text-fg-1 placeholder:text-fg-3 outline-none transition-colors focus:border-accent"
+              className="h-9 w-full rounded-md border border-line-strong bg-surface-2 pl-9 pr-8 text-[13px] text-fg-1 placeholder:text-fg-3 outline-none transition-colors focus:border-accent select-text"
             />
             {query.length > 0 && (
               <button
@@ -97,7 +97,7 @@ export function ShortcutsDialog(): React.JSX.Element {
           </div>
         </div>
 
-        <div className="max-h-[58vh] overflow-y-auto px-5 pb-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
           {grouped.length === 0 ? (
             <div className="py-10 text-center text-[13px] text-fg-3">
               {t('menu:shortcuts.empty')}
