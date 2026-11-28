@@ -125,7 +125,7 @@
   "about": {
     "title": "关于 Cutaway",
     "version": "v{{version}}",
-    "tagline": "专为预告片打造的神经网络切点分析与时间线可视化工具。",
+    "tagline": "面向预告片的神经网络切点分析与时间轴可视化工具。",
     "description": "基于 TransNetV2 与 FFmpeg 的本地预告片节奏与镜头分析工作台。",
     "stack": "TransNetV2 · ONNX Runtime · FFmpeg",
     "runtimeTitle": "运行环境与模型状态",

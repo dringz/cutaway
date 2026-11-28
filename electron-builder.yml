@@ -1,7 +1,11 @@
 appId: app.cutaway.studio
 productName: Cutaway
 copyright: Copyright © Cutaway Contributors
-compression: normal
+compression: maximum
+electronLanguages:
+  - en-US
+  - zh-CN
+afterPack: scripts/electron-after-pack.mjs
 
 directories:
   buildResources: build
@@ -23,6 +27,18 @@ files:
   - build/icon.png
   - package.json
   - node_modules/**
+  - '!data/**'
+  - '!client/**'
+  - '!server/**'
+  - '!shared/**'
+  - '!electron/**'
+  - '!scripts/**'
+  - '!docs/**'
+  - '!release/**'
+  - '!README.md'
+  - '!vite.config.ts'
+  - '!vitest.config.ts'
+  - '!tsconfig*.json'
   - '!**/*.map'
   - '!**/*.d.ts'
   - '!**/*.test.*'
@@ -32,6 +48,19 @@ files:
   - '!**/__tests__/**'
   - '!**/docs/**'
   - '!**/*.md'
+  - '!node_modules/lucide-react/**'
+  - '!node_modules/react/**'
+  - '!node_modules/react-dom/**'
+  - '!node_modules/@radix-ui/**'
+  - '!node_modules/@floating-ui/**'
+  - '!node_modules/@fontsource-variable/**'
+  - '!node_modules/i18next/**'
+  - '!node_modules/i18next-browser-languagedetector/**'
+  - '!node_modules/react-i18next/**'
+  - '!node_modules/react-resizable-panels/**'
+  - '!node_modules/tailwind-merge/**'
+  - '!node_modules/clsx/**'
+  - '!node_modules/zustand/**'
 
 win:
   icon: build/icon.ico
@@ -42,13 +71,6 @@ win:
     - target: portable
       arch:
         - x64
-  files:
-    - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
-    - '!node_modules/onnxruntime-node/bin/napi-v6/linux/**'
-    - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
-    - '!node_modules/ffprobe-static/bin/darwin/**'
-    - '!node_modules/ffprobe-static/bin/linux/**'
-    - '!node_modules/ffprobe-static/bin/win32/ia32/**'
 
 nsis:
   oneClick: false
@@ -69,11 +91,6 @@ mac:
       arch:
         - arm64
         - x64
-  files:
-    - '!node_modules/onnxruntime-node/bin/napi-v6/win32/**'
-    - '!node_modules/onnxruntime-node/bin/napi-v6/linux/**'
-    - '!node_modules/ffprobe-static/bin/win32/**'
-    - '!node_modules/ffprobe-static/bin/linux/**'
 
 linux:
   icon: build/icon.png
@@ -85,10 +102,3 @@ linux:
     - target: deb
       arch:
         - x64
-  files:
-    - '!node_modules/onnxruntime-node/bin/napi-v6/win32/**'
-    - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
-    - '!node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**'
-    - '!node_modules/ffprobe-static/bin/win32/**'
-    - '!node_modules/ffprobe-static/bin/darwin/**'
-    - '!node_modules/ffprobe-static/bin/linux/ia32/**'

@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-const FALLBACK_APP_VERSION = '0.2.0';
+const FALLBACK_APP_VERSION = '0.3.0';
 
 export function AboutDialog(): React.JSX.Element {
   const { t } = useTranslation(['menu', 'common']);

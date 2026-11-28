@@ -80,7 +80,7 @@ const CATEGORIES: CategoryMeta[] = [
 ];
 
 const CATEGORY_IDS = new Set<string>(CATEGORIES.map((c) => c.id));
-const FALLBACK_APP_VERSION = '0.2.0';
+const FALLBACK_APP_VERSION = '0.3.0';
 const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
 const PACING_WINDOWS = [5, 10, 15] as const;
 

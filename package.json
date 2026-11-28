@@ -3,6 +3,7 @@
   "productName": "Cutaway",
   "version": "0.3.0",
   "description": "Neural cut analysis & timeline visualizer for trailers.",
+  "author": "Cutaway Contributors",
   "main": "dist/electron/main.js",
   "private": true,
   "type": "module",
