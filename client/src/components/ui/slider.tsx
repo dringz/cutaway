@@ -11,19 +11,19 @@ export const Slider = React.forwardRef<
   <SliderPrimitive.Root
     ref={ref}
     className={cn(
-      'relative flex w-full touch-none select-none items-center py-1.5 cursor-pointer',
+      'relative flex w-full touch-none select-none items-center py-2 cursor-pointer',
       'data-[disabled]:opacity-40 data-[disabled]:pointer-events-none',
       className,
     )}
     {...props}
   >
-    <SliderPrimitive.Track className="relative h-[3px] w-full grow overflow-hidden rounded-full bg-[#2A2A30]">
-      <SliderPrimitive.Range className="absolute h-full bg-[#ECECEF]/80" />
+    <SliderPrimitive.Track className="relative h-[4px] w-full grow overflow-hidden rounded-full bg-surface-3">
+      <SliderPrimitive.Range className="absolute h-full bg-accent" />
     </SliderPrimitive.Track>
     <SliderPrimitive.Thumb
       className={cn(
-        'block h-3 w-3 rounded-[2px] border border-[#52525C] bg-[#ECECEF] shadow-sm transition-transform',
-        'hover:scale-110 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#3B82F6]',
+        'block h-3.5 w-3.5 rounded-full border border-line-strong bg-fg-1 shadow-sm transition-transform',
+        'hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
       )}
     />
   </SliderPrimitive.Root>

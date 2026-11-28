@@ -1,0 +1,25 @@
+{
+  "title": "故事板",
+  "previewMode": {
+    "label": "预览",
+    "midpoint": "中点帧",
+    "start": "起始帧",
+    "scrub": "悬停擦洗"
+  },
+  "density": {
+    "label": "卡片尺寸",
+    "compact": "小",
+    "normal": "中",
+    "large": "大"
+  },
+  "colorByDuration": "按时长着色",
+  "noNote": "添加备注…",
+  "editNote": "编辑备注",
+  "hasNote": "已有备注",
+  "filterActive": "已筛选：{{label}}（{{count}} 个镜头）",
+  "clearFilter": "清除筛选",
+  "empty": "没有符合当前筛选条件的镜头",
+  "shotLabel": "#{{index}}",
+  "count_one": "{{count}} 个镜头",
+  "count_other": "{{count}} 个镜头"
+}

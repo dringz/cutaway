@@ -1,0 +1,25 @@
+{
+  "title": "Storyboard",
+  "previewMode": {
+    "label": "Preview",
+    "midpoint": "Midpoint",
+    "start": "Start",
+    "scrub": "Hover scrub"
+  },
+  "density": {
+    "label": "Card size",
+    "compact": "Compact",
+    "normal": "Medium",
+    "large": "Large"
+  },
+  "colorByDuration": "Color by duration",
+  "noNote": "Add note…",
+  "editNote": "Edit note",
+  "hasNote": "Has note",
+  "filterActive": "Filter: {{label}} ({{count}})",
+  "clearFilter": "Clear filter",
+  "empty": "No shots match the current filter",
+  "shotLabel": "#{{index}}",
+  "count_one": "{{count}} shot",
+  "count_other": "{{count}} shots"
+}

@@ -11,22 +11,22 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantClasses: Record<ButtonVariant, string> = {
   default:
-    'bg-[#1E1E22] text-[#ECECEF] border border-[#2A2A30] hover:bg-[#27272C] hover:border-[#383840]',
+    'bg-surface-2 text-fg-1 border border-line hover:bg-surface-3 hover:border-line-strong',
   primary:
-    'bg-[#ECECEF] text-[#0E0E10] border border-[#ECECEF] hover:bg-[#DCDCE2] font-medium',
+    'bg-accent text-white border border-accent hover:bg-accent-hover font-medium',
   ghost:
-    'bg-transparent text-[#9A9AA4] border border-transparent hover:bg-[#222227] hover:text-[#ECECEF]',
+    'bg-transparent text-fg-2 border border-transparent hover:bg-surface-3 hover:text-fg-1',
   outline:
-    'bg-transparent text-[#ECECEF] border border-[#2A2A30] hover:bg-[#1E1E22] hover:border-[#383840]',
+    'bg-transparent text-fg-1 border border-line-strong hover:bg-surface-2',
   danger:
-    'bg-[#DC4C4C]/15 text-[#F07171] border border-[#DC4C4C]/40 hover:bg-[#DC4C4C]/25 hover:text-[#FCA5A5]',
+    'bg-cut/14 text-cut border border-cut/30 hover:bg-cut/22',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  xs: 'h-6 px-2 text-[11px] rounded-[4px] gap-1',
-  sm: 'h-7 px-2.5 text-[12px] rounded-[4px] gap-1.5',
-  md: 'h-8 px-3 text-[12px] rounded-[5px] gap-1.5',
-  icon: 'h-7 w-7 p-0 rounded-[4px]',
+  xs: 'h-6 px-2 text-[12px] rounded-sm gap-1',
+  sm: 'h-[var(--control-sm)] px-2.5 text-[12px] rounded-sm gap-1.5',
+  md: 'h-[var(--control-md)] px-3 text-[13px] rounded-md gap-1.5',
+  icon: 'h-[var(--control-md)] w-[var(--control-md)] p-0 rounded-sm',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -37,7 +37,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         type={type}
         className={cn(
           'inline-flex items-center justify-center whitespace-nowrap transition-colors duration-100 select-none cursor-pointer',
-          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#3B82F6]',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
           'disabled:pointer-events-none disabled:opacity-40',
           variantClasses[variant],
           sizeClasses[size],

@@ -6,6 +6,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { getDb } from './db.js';
 import { createApiRoutes } from './routes/analyses.js';
+import { createJobRoutes } from './routes/jobs.js';
 
 const STATIC_MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -30,6 +31,7 @@ export function createApp(): Hono {
 
   const app = new Hono();
   app.route('/api', createApiRoutes());
+  app.route('/api', createJobRoutes());
 
   // Production static asset serving & SPA fallback when dist/client/index.html exists
   const clientDistDir = path.resolve(process.cwd(), 'dist', 'client');

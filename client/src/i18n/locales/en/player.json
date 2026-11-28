@@ -1,0 +1,27 @@
+{
+  "play": "Play",
+  "pause": "Pause",
+  "prevCut": "Previous cut",
+  "nextCut": "Next cut",
+  "stepBack": "Step back 1 frame",
+  "stepForward": "Step forward 1 frame",
+  "loopShot": "Loop current shot",
+  "toggleCut": "Add / remove cut",
+  "addCut": "Add cut",
+  "removeCut": "Remove cut",
+  "speed": "Playback speed",
+  "volume": "Volume",
+  "mute": "Mute",
+  "unmute": "Unmute",
+  "miniPlayer": "Mini Player",
+  "closeMiniPlayer": "Hide mini player",
+  "restoreMiniPlayer": "Show mini player",
+  "displayMode": {
+    "tc": "Timecode",
+    "frames": "Frames",
+    "seconds": "Seconds",
+    "cycleHint": "Click to switch time display"
+  },
+  "hudShot": "Shot {{current}} / {{total}}",
+  "videoUnavailable": "Video file unavailable"
+}

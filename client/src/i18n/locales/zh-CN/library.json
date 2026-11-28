@@ -1,0 +1,23 @@
+{
+  "title": "素材库",
+  "searchPlaceholder": "筛选分析…",
+  "empty": "暂无分析",
+  "emptySearch": "没有匹配的分析",
+  "emptyHint": "导入视频或将文件拖入窗口即可开始分析。",
+  "sort": {
+    "label": "排序",
+    "newest": "最新优先",
+    "oldest": "最早优先",
+    "title": "按标题",
+    "duration": "按时长",
+    "asl": "按平均镜头时长"
+  },
+  "itemMeta": "{{duration}} · ASL {{asl}} 秒",
+  "tooltipMeta": "{{shots}} 个镜头 · 创建于 {{date}}",
+  "newBadge": "新完成",
+  "count": "{{count}}",
+  "delete": "删除",
+  "rename": "重命名",
+  "importAction": "导入视频",
+  "processingSection": "处理中"
+}

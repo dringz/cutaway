@@ -1,0 +1,23 @@
+{
+  "title": "Library",
+  "searchPlaceholder": "Filter analyses…",
+  "empty": "No analyses yet",
+  "emptySearch": "No matching analyses",
+  "emptyHint": "Import a video or drop files anywhere to start analyzing.",
+  "sort": {
+    "label": "Sort",
+    "newest": "Newest first",
+    "oldest": "Oldest first",
+    "title": "Title",
+    "duration": "Duration",
+    "asl": "ASL"
+  },
+  "itemMeta": "{{duration}} · ASL {{asl}}s",
+  "tooltipMeta": "{{shots}} shots · Created {{date}}",
+  "newBadge": "New",
+  "count": "{{count}}",
+  "delete": "Delete",
+  "rename": "Rename",
+  "importAction": "Import Video",
+  "processingSection": "In Progress"
+}

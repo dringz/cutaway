@@ -154,10 +154,17 @@ export class CutScopeDatabase {
         barcode_json TEXT NOT NULL,
         sprite_json TEXT NOT NULL,
         created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_analyses_created_at ON analyses(created_at DESC);
     `);
+
+    // Safe migration for existing SQLite databases created before deleted_at existed
+    const columns = this.db.prepare('PRAGMA table_info(analyses)').all() as Array<{ name: string }>;
+    if (!columns.some((col) => col.name === 'deleted_at')) {
+      this.db.exec('ALTER TABLE analyses ADD COLUMN deleted_at TEXT;');
+    }
   }
 
   listAnalyses(): AnalysisSummary[] {
@@ -166,6 +173,7 @@ export class CutScopeDatabase {
         id, title, source_type, duration_sec, fps, width, height, total_frames,
         shot_count, asl, cpm, cover_timestamp_sec, has_audio, created_at, updated_at
       FROM analyses
+      WHERE deleted_at IS NULL
       ORDER BY created_at DESC
     `);
     const rows = stmt.all() as unknown as SummaryRow[];
@@ -180,7 +188,7 @@ export class CutScopeDatabase {
         predictions_json, config_json, manual_edits_json, notes_json,
         audio_json, barcode_json, sprite_json, created_at, updated_at
       FROM analyses
-      WHERE id = ?
+      WHERE id = ? AND deleted_at IS NULL
     `);
     const row = stmt.get(id) as unknown as DetailRow | undefined;
     if (!row) return null;
@@ -285,7 +293,7 @@ export class CutScopeDatabase {
         manual_edits_json = ?,
         notes_json = ?,
         updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND deleted_at IS NULL
     `);
 
     stmt.run(
@@ -313,10 +321,25 @@ export class CutScopeDatabase {
     };
   }
 
-  deleteAnalysis(id: string): boolean {
-    const stmt = this.db.prepare('DELETE FROM analyses WHERE id = ?');
-    const result = stmt.run(id);
+  deleteAnalysis(id: string, permanent = false): boolean {
+    if (permanent) {
+      const stmt = this.db.prepare('DELETE FROM analyses WHERE id = ?');
+      const result = stmt.run(id);
+      return Number(result.changes) > 0;
+    }
+    const deletedAt = new Date().toISOString();
+    const stmt = this.db.prepare('UPDATE analyses SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL');
+    const result = stmt.run(deletedAt, id);
     return Number(result.changes) > 0;
+  }
+
+  restoreAnalysis(id: string): AnalysisDetail | null {
+    const stmt = this.db.prepare('UPDATE analyses SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL');
+    const result = stmt.run(id);
+    if (Number(result.changes) === 0) {
+      return null;
+    }
+    return this.getAnalysis(id);
   }
 
   close(): void {
@@ -360,6 +383,10 @@ export function updateAnalysis(id: string, patch: UpdateAnalysisPatch): Analysis
   return getDb().updateAnalysis(id, patch);
 }
 
-export function deleteAnalysis(id: string): boolean {
-  return getDb().deleteAnalysis(id);
+export function deleteAnalysis(id: string, permanent = false): boolean {
+  return getDb().deleteAnalysis(id, permanent);
+}
+
+export function restoreAnalysis(id: string): AnalysisDetail | null {
+  return getDb().restoreAnalysis(id);
 }

@@ -7,12 +7,17 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import type { AnalysisJobEvent, UpdateAnalysisPatch } from '../../shared/types.js';
+import type {
+  AnalysisJobEvent,
+  ApiErrorResponse,
+  UpdateAnalysisPatch,
+} from '../../shared/types.js';
 import {
   deleteAnalysis,
   getAnalysis,
   getAnalysisDir,
   listAnalyses,
+  restoreAnalysis,
   updateAnalysis,
 } from '../db.js';
 import { getJobEvent, startAnalysisJob, subscribeToJob } from '../services/analyzer.js';
@@ -27,6 +32,14 @@ const MIME_BY_EXT: Record<string, string> = {
   '.mkv': 'video/x-matroska',
   '.avi': 'video/x-msvideo',
 };
+
+function apiError(
+  error: string,
+  code: string,
+  params?: Record<string, string | number>,
+): ApiErrorResponse {
+  return params ? { error, code, params } : { error, code };
+}
 
 function getVideoMimeType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
@@ -52,7 +65,10 @@ function stripOuterQuotes(value: string): string {
   return trimmed;
 }
 
-function createFileWebStream(filePath: string, options?: { start?: number; end?: number }): ReadableStream<Uint8Array> {
+function createFileWebStream(
+  filePath: string,
+  options?: { start?: number; end?: number },
+): ReadableStream<Uint8Array> {
   const nodeStream = fs.createReadStream(filePath, options);
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -88,7 +104,16 @@ export function createApiRoutes(): Hono {
 
   api.post('/model/download', async (c) => {
     const status = await downloadModel();
-    return c.json(status, status.error && !status.ready ? 500 : 200);
+    if (status.error && !status.ready) {
+      return c.json(
+        {
+          ...status,
+          code: 'MODEL_DOWNLOAD_FAILED',
+        },
+        500,
+      );
+    }
+    return c.json(status, 200);
   });
 
   api.get('/analyses', (c) => {
@@ -97,18 +122,20 @@ export function createApiRoutes(): Hono {
   });
 
   api.post('/analyses/upload', async (c) => {
+    let createdAnalysisDir: string | null = null;
     try {
       const formData = await c.req.formData();
       const fileEntry = formData.get('file');
       const titleEntry = formData.get('title');
 
       if (!(fileEntry instanceof File) || fileEntry.size <= 0) {
-        return c.json({ error: 'Missing or empty video file' }, 400);
+        return c.json(apiError('Missing or empty video file', 'MISSING_FILE'), 400);
       }
 
       const analysisId = crypto.randomUUID();
       const analysisDir = getAnalysisDir(analysisId);
       await fsp.mkdir(analysisDir, { recursive: true });
+      createdAnalysisDir = analysisDir;
 
       const ext = sanitizeVideoExtension(fileEntry.name || 'video.mp4');
       const targetPath = path.join(analysisDir, `source${ext}`);
@@ -126,11 +153,15 @@ export function createApiRoutes(): Hono {
         title,
         analysisId,
       });
+      createdAnalysisDir = null;
 
       return c.json({ jobId });
     } catch (err) {
+      if (createdAnalysisDir) {
+        await fsp.rm(createdAnalysisDir, { recursive: true, force: true }).catch(() => undefined);
+      }
       const message = err instanceof Error ? err.message : 'Failed to process uploaded video';
-      return c.json({ error: message }, 500);
+      return c.json(apiError(message, 'UPLOAD_FAILED'), 500);
     }
   });
 
@@ -139,11 +170,11 @@ export function createApiRoutes(): Hono {
     try {
       body = (await c.req.json()) as { filePath?: unknown; title?: unknown };
     } catch {
-      return c.json({ error: 'Invalid JSON request body' }, 400);
+      return c.json(apiError('Invalid JSON request body', 'INVALID_JSON'), 400);
     }
 
     if (typeof body.filePath !== 'string' || body.filePath.trim().length === 0) {
-      return c.json({ error: 'filePath is required' }, 400);
+      return c.json(apiError('filePath is required', 'MISSING_PATH'), 400);
     }
 
     const cleanedPath = stripOuterQuotes(body.filePath);
@@ -153,10 +184,18 @@ export function createApiRoutes(): Hono {
       await fsp.access(resolvedPath, fs.constants.R_OK);
       const stat = await fsp.stat(resolvedPath);
       if (!stat.isFile()) {
-        return c.json({ error: 'Provided path is not a file' }, 400);
+        return c.json(
+          apiError('Provided path is not a file', 'NOT_A_FILE', { path: resolvedPath }),
+          400,
+        );
       }
     } catch {
-      return c.json({ error: `Video file not found or not readable: ${resolvedPath}` }, 400);
+      return c.json(
+        apiError(`Video file not found or not readable: ${resolvedPath}`, 'FILE_NOT_FOUND', {
+          path: resolvedPath,
+        }),
+        400,
+      );
     }
 
     const rawTitle = typeof body.title === 'string' ? body.title.trim() : '';
@@ -175,7 +214,7 @@ export function createApiRoutes(): Hono {
     const jobId = c.req.param('jobId');
     const latest = getJobEvent(jobId);
     if (!latest) {
-      return c.json({ error: 'Job not found' }, 404);
+      return c.json(apiError('Job not found', 'JOB_NOT_FOUND', { jobId }), 404);
     }
 
     c.header('Cache-Control', 'no-cache, no-transform');
@@ -199,7 +238,11 @@ export function createApiRoutes(): Hono {
             await stream.writeSSE({
               data: JSON.stringify(event),
             });
-            if (event.stage === 'done' || event.stage === 'error') {
+            if (
+              event.stage === 'done' ||
+              event.stage === 'error' ||
+              event.stage === 'cancelled'
+            ) {
               closed = true;
               resolveDone?.();
             }
@@ -224,6 +267,7 @@ export function createApiRoutes(): Hono {
             resolveDone?.();
           });
       }, 15_000);
+      heartbeat.unref?.();
 
       stream.onAbort(() => {
         closed = true;
@@ -241,7 +285,7 @@ export function createApiRoutes(): Hono {
     const id = c.req.param('id');
     const analysis = getAnalysis(id);
     if (!analysis) {
-      return c.json({ error: 'Analysis not found' }, 404);
+      return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
     }
     return c.json(analysis);
   });
@@ -252,41 +296,55 @@ export function createApiRoutes(): Hono {
     try {
       patch = (await c.req.json()) as UpdateAnalysisPatch;
     } catch {
-      return c.json({ error: 'Invalid JSON request body' }, 400);
+      return c.json(apiError('Invalid JSON request body', 'INVALID_JSON'), 400);
     }
 
     const updated = updateAnalysis(id, patch);
     if (!updated) {
-      return c.json({ error: 'Analysis not found' }, 404);
+      return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
     }
     return c.json(updated);
   });
 
   api.delete('/analyses/:id', async (c) => {
     const id = c.req.param('id');
-    const deleted = deleteAnalysis(id);
+    const permanentParam = c.req.query('permanent');
+    const permanent = permanentParam === 'true' || permanentParam === '1';
+
+    const deleted = deleteAnalysis(id, permanent);
     if (!deleted) {
-      return c.json({ error: 'Analysis not found' }, 404);
+      return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
     }
-    await fsp.rm(getAnalysisDir(id), { recursive: true, force: true }).catch(() => undefined);
+    if (permanent) {
+      await fsp.rm(getAnalysisDir(id), { recursive: true, force: true }).catch(() => undefined);
+    }
     return c.json({ ok: true });
+  });
+
+  api.post('/analyses/:id/restore', (c) => {
+    const id = c.req.param('id');
+    const restored = restoreAnalysis(id);
+    if (!restored) {
+      return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
+    }
+    return c.json({ item: restored });
   });
 
   api.get('/analyses/:id/video', async (c) => {
     const id = c.req.param('id');
     const analysis = getAnalysis(id);
     if (!analysis) {
-      return c.json({ error: 'Analysis not found' }, 404);
+      return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
     }
 
     let stat: fs.Stats;
     try {
       stat = await fsp.stat(analysis.videoPath);
       if (!stat.isFile()) {
-        return c.json({ error: 'Source video file is unavailable' }, 404);
+        return c.json(apiError('Source video file is unavailable', 'VIDEO_UNAVAILABLE'), 404);
       }
     } catch {
-      return c.json({ error: 'Source video file not found on disk' }, 404);
+      return c.json(apiError('Source video file not found on disk', 'VIDEO_UNAVAILABLE'), 404);
     }
 
     const fileSize = stat.size;
@@ -373,7 +431,7 @@ export function createApiRoutes(): Hono {
         },
       });
     } catch {
-      return c.json({ error: 'Sprite sheet not found' }, 404);
+      return c.json(apiError('Sprite sheet not found', 'SPRITE_NOT_FOUND'), 404);
     }
   });
 
@@ -391,7 +449,7 @@ export function createApiRoutes(): Hono {
         },
       });
     } catch {
-      return c.json({ error: 'Cover image not found' }, 404);
+      return c.json(apiError('Cover image not found', 'COVER_NOT_FOUND'), 404);
     }
   });
 
@@ -399,7 +457,7 @@ export function createApiRoutes(): Hono {
     const id = c.req.param('id');
     const analysis = getAnalysis(id);
     if (!analysis) {
-      return c.json({ error: 'Analysis not found' }, 404);
+      return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
     }
 
     const tParam = Number(c.req.query('t') ?? '0');
@@ -423,7 +481,7 @@ export function createApiRoutes(): Hono {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to extract frame';
-      return c.json({ error: message }, 500);
+      return c.json(apiError(message, 'FRAME_EXTRACT_FAILED'), 500);
     }
   });
 

@@ -1,0 +1,63 @@
+{
+  "appName": "CutScope",
+  "appTagline": "Trailer Pacing & Shot Analyzer",
+  "documentTitle": "{{title}} — CutScope",
+  "documentTitleProgress": "({{pct}}%) {{title}} — CutScope",
+  "documentTitleProgressIdle": "({{pct}}%) CutScope",
+  "saveStates": {
+    "idle": "Saved",
+    "dirty": "Unsaved changes",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Failed to save"
+  },
+  "undoAction": {
+    "rename": "Rename",
+    "threshold": "Adjust threshold",
+    "minShot": "Adjust min shot length",
+    "pacingWindow": "Change pacing window",
+    "addCut": "Add cut",
+    "removeCut": "Remove cut",
+    "resetManualEdits": "Reset manual edits",
+    "resetConfig": "Reset detection parameters",
+    "editNote": "Edit shot note",
+    "deleteAnalysis": "Delete \"{{title}}\""
+  },
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "close": "Close",
+  "delete": "Delete",
+  "rename": "Rename",
+  "retry": "Retry",
+  "open": "Open",
+  "clear": "Clear",
+  "copy": "Copy",
+  "copied": "Copied",
+  "search": "Search",
+  "reset": "Reset",
+  "more": "More",
+  "none": "None",
+  "save": "Save",
+  "done": "Done",
+  "loading": "Loading…",
+  "untitled": "Untitled",
+  "density": {
+    "label": "Density",
+    "comfortable": "Comfortable",
+    "compact": "Compact"
+  },
+  "language": {
+    "label": "Language",
+    "system": "Follow system",
+    "en": "English",
+    "zh-CN": "简体中文"
+  },
+  "units": {
+    "secondsShort": "s",
+    "frames": "{{count}} f",
+    "shots_one": "{{count}} shot",
+    "shots_other": "{{count}} shots",
+    "cuts_one": "{{count}} cut",
+    "cuts_other": "{{count}} cuts"
+  }
+}

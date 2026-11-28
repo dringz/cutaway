@@ -1,0 +1,18 @@
+{
+  "MISSING_FILE": "未提供视频文件。",
+  "INVALID_JSON": "请求数据格式无效。",
+  "MISSING_PATH": "请输入本地视频文件路径。",
+  "NOT_A_FILE": "指定路径不是有效文件。",
+  "FILE_NOT_FOUND": "磁盘上未找到该视频文件。",
+  "ANALYSIS_NOT_FOUND": "未找到该分析记录。",
+  "JOB_NOT_FOUND": "未找到该分析任务。",
+  "VIDEO_UNAVAILABLE": "源视频文件已不可用。",
+  "SPRITE_NOT_FOUND": "未找到缩略图雪碧图。",
+  "COVER_NOT_FOUND": "未找到封面图。",
+  "FRAME_EXTRACT_FAILED": "提取视频帧失败。",
+  "MODEL_DOWNLOAD_FAILED": "下载 TransNetV2 模型失败。",
+  "UPLOAD_FAILED": "视频上传失败。",
+  "FFMPEG_MISSING": "需要 FFmpeg，但系统中未检测到。",
+  "NETWORK_ERROR": "网络连接失败，请检查本地服务是否正在运行。",
+  "UNKNOWN": "发生未知错误。"
+}

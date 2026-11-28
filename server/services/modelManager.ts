@@ -163,7 +163,50 @@ async function downloadFromUrl(url: string, tmpPath: string, label: string): Pro
   }
 }
 
-export async function ensureModel(onProgress?: ModelProgressCallback): Promise<string> {
+function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error && reason.name === 'AbortError') {
+    return reason;
+  }
+  const err = new Error('Operation aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(createAbortError(signal.reason));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      cleanup();
+      reject(createAbortError(signal.reason));
+    };
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (err) => {
+        cleanup();
+        reject(err);
+      },
+    );
+  });
+}
+
+export async function ensureModel(
+  onProgress?: ModelProgressCallback,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (signal?.aborted) {
+    throw createAbortError(signal.reason);
+  }
+
   const status = getModelStatus();
   if (status.ready) {
     onProgress?.(100, 'TransNetV2 model ready');
@@ -176,7 +219,7 @@ export async function ensureModel(onProgress?: ModelProgressCallback): Promise<s
 
   if (state.promise) {
     try {
-      return await state.promise;
+      return await raceWithSignal(state.promise, signal);
     } finally {
       if (onProgress) state.listeners.delete(onProgress);
     }
@@ -188,46 +231,56 @@ export async function ensureModel(onProgress?: ModelProgressCallback): Promise<s
   state.progress = 0;
   state.error = undefined;
 
-  state.promise = (async () => {
-    await fsp.mkdir(path.dirname(modelPath), { recursive: true });
-    const urls = getModelDownloadUrls();
-    const errors: string[] = [];
+  const sharedPromise = (async (): Promise<string> => {
+    try {
+      await fsp.mkdir(path.dirname(modelPath), { recursive: true });
+      const urls = getModelDownloadUrls();
+      const errors: string[] = [];
 
-    for (let i = 0; i < urls.length; i += 1) {
-      const url = urls[i];
-      const host = new URL(url).host;
-      try {
-        await downloadFromUrl(url, tmpPath, host);
-        await fsp.rename(tmpPath, modelPath);
-        state.error = undefined;
-        notifyProgress(100, 'TransNetV2 model downloaded and verified');
-        return modelPath;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        errors.push(`${host}: ${msg}`);
-        if (i < urls.length - 1) {
-          notifyProgress(0, `Primary mirror failed (${msg}), switching to fallback mirror...`);
+      for (let i = 0; i < urls.length; i += 1) {
+        const url = urls[i];
+        const host = new URL(url).host;
+        try {
+          await downloadFromUrl(url, tmpPath, host);
+          await fsp.rename(tmpPath, modelPath);
+          state.error = undefined;
+          notifyProgress(100, 'TransNetV2 model downloaded and verified');
+          return modelPath;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${host}: ${msg}`);
+          if (i < urls.length - 1) {
+            notifyProgress(0, `Primary mirror failed (${msg}), switching to fallback mirror...`);
+          }
         }
       }
-    }
 
-    const finalError = `Failed to download transnetv2.onnx: ${errors.join(' | ')}`;
-    state.error = finalError;
-    throw new Error(finalError);
+      const finalError = `Failed to download transnetv2.onnx: ${errors.join(' | ')}`;
+      state.error = finalError;
+      throw new Error(finalError);
+    } finally {
+      state.downloading = false;
+      state.promise = null;
+    }
   })();
 
+  // Prevent unhandled rejection if a single awaiting job aborts while shared download continues
+  sharedPromise.catch(() => undefined);
+  state.promise = sharedPromise;
+
   try {
-    return await state.promise;
+    return await raceWithSignal(sharedPromise, signal);
   } finally {
-    state.downloading = false;
-    state.promise = null;
     if (onProgress) state.listeners.delete(onProgress);
   }
 }
 
-export async function downloadModel(onProgress?: ModelProgressCallback): Promise<ModelStatus> {
+export async function downloadModel(
+  onProgress?: ModelProgressCallback,
+  signal?: AbortSignal,
+): Promise<ModelStatus> {
   try {
-    await ensureModel(onProgress);
+    await ensureModel(onProgress, signal);
   } catch {
     // Error is recorded on state.error and surfaced in getModelStatus()
   }

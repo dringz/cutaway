@@ -1,25 +1,36 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-export type BadgeVariant = 'neutral' | 'amber' | 'crimson' | 'emerald' | 'outline';
+export type BadgeVariant =
+  | 'neutral'
+  | 'accent'
+  | 'amber'
+  | 'crimson'
+  | 'emerald'
+  | 'outline';
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  neutral: 'bg-[#1E1E22] text-[#9A9AA4] border-[#2A2A30]',
-  amber: 'bg-[#F59E0B]/12 text-[#F59E0B] border-[#F59E0B]/30',
-  crimson: 'bg-[#DC4C4C]/12 text-[#E87171] border-[#DC4C4C]/35',
-  emerald: 'bg-[#22C55E]/12 text-[#4ADE80] border-[#22C55E]/30',
-  outline: 'bg-transparent text-[#9A9AA4] border-[#2A2A30]',
+  neutral: 'bg-surface-2 text-fg-2 border-line',
+  accent: 'bg-accent-soft text-accent border-accent/25',
+  amber: 'bg-warning/12 text-warning border-warning/25',
+  crimson: 'bg-cut/12 text-cut border-cut/25',
+  emerald: 'bg-success/12 text-success border-success/25',
+  outline: 'bg-transparent text-fg-2 border-line-strong',
 };
 
-export function Badge({ className, variant = 'neutral', ...props }: BadgeProps): React.JSX.Element {
+export function Badge({
+  className,
+  variant = 'neutral',
+  ...props
+}: BadgeProps): React.JSX.Element {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[11px] leading-none font-medium',
+        'inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] leading-tight font-medium',
         variantClasses[variant],
         className,
       )}

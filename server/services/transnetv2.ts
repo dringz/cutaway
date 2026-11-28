@@ -1,4 +1,5 @@
 import * as ort from 'onnxruntime-node';
+import { DEFAULT_CUT_CONFIG, extractAutoCutFrames } from '../../shared/analytics.js';
 import { ensureModel } from './modelManager.js';
 import {
   TRANSNET_CHANNELS,
@@ -11,6 +12,15 @@ const WINDOW_SIZE = 100;
 const WINDOW_STRIDE = 50;
 const PAD_START = 25;
 const KEEP_OFFSET = 25;
+const MAX_PREVIEW_SPIKES = 240;
+
+export interface TransNetProgress {
+  progress: number;
+  framesProcessed: number;
+  totalFrames: number;
+  spikes: number[];
+  cutsSoFar: number;
+}
 
 export interface TransNetTensorInfo {
   inputName: string;
@@ -80,8 +90,13 @@ function inspectSessionMetadata(session: ort.InferenceSession): TransNetTensorIn
   };
 }
 
-export async function getTransNetSession(modelPath?: string): Promise<CachedSessionState> {
-  const resolvedPath = modelPath ?? (await ensureModel());
+export async function getTransNetSession(
+  modelPath?: string,
+  signal?: AbortSignal,
+): Promise<CachedSessionState> {
+  signal?.throwIfAborted();
+  const resolvedPath = modelPath ?? (await ensureModel(undefined, signal));
+  signal?.throwIfAborted();
 
   if (cached && cached.modelPath === resolvedPath) {
     return cached;
@@ -189,6 +204,37 @@ function fillWindowNCHW(
   }
 }
 
+function downsampleSpikes(
+  predictions: number[],
+  framesProcessed: number,
+  totalFrames: number,
+  maxPoints = MAX_PREVIEW_SPIKES,
+): number[] {
+  if (framesProcessed <= 0 || totalFrames <= 0) return [];
+  const totalBuckets = Math.max(1, Math.min(maxPoints, totalFrames));
+  const filledBuckets = Math.max(
+    1,
+    Math.min(totalBuckets, Math.ceil((framesProcessed / totalFrames) * totalBuckets)),
+  );
+  const out = new Array<number>(filledBuckets);
+
+  for (let b = 0; b < filledBuckets; b += 1) {
+    const startF = Math.floor((b * totalFrames) / totalBuckets);
+    const endF = Math.min(
+      framesProcessed,
+      Math.max(startF + 1, Math.floor(((b + 1) * totalFrames) / totalBuckets)),
+    );
+    let maxVal = 0;
+    for (let f = startF; f < endF; f += 1) {
+      const v = predictions[f] ?? 0;
+      if (v > maxVal) maxVal = v;
+    }
+    out[b] = Math.round(maxVal * 100) / 100;
+  }
+
+  return out;
+}
+
 /**
  * Runs official soCzech/TransNetV2 sliding-window shot boundary detection on raw 48x27 RGB24 frames.
  * - Pads 25 copies of frame 0 at start and `25 + ((50 - totalFrames % 50) % 50)` copies of last frame at end.
@@ -198,11 +244,20 @@ function fillWindowNCHW(
 export async function predictCutProbabilities(
   framesBuffer: Uint8Array,
   totalFrames: number,
-  onProgress?: (progress: number) => void,
+  onProgress?: (update: TransNetProgress) => void,
   modelPath?: string,
+  signal?: AbortSignal,
 ): Promise<number[]> {
+  signal?.throwIfAborted();
+
   if (totalFrames <= 0) {
-    onProgress?.(1);
+    onProgress?.({
+      progress: 1,
+      framesProcessed: 0,
+      totalFrames: 0,
+      spikes: [],
+      cutsSoFar: 0,
+    });
     return [];
   }
 
@@ -213,7 +268,8 @@ export async function predictCutProbabilities(
     );
   }
 
-  const { session, info } = await getTransNetSession(modelPath);
+  const { session, info } = await getTransNetSession(modelPath, signal);
+  signal?.throwIfAborted();
 
   const rem = (WINDOW_STRIDE - (totalFrames % WINDOW_STRIDE)) % WINDOW_STRIDE;
   const padEnd = 25 + rem;
@@ -233,6 +289,8 @@ export async function predictCutProbabilities(
   const predictions = new Array<number>(totalFrames);
 
   for (let w = 0; w < totalWindows; w += 1) {
+    signal?.throwIfAborted();
+
     const windowStart = w * WINDOW_STRIDE;
     if (info.isNchw) {
       fillWindowNCHW(framesBuffer, totalFrames, windowStart, windowData);
@@ -242,6 +300,8 @@ export async function predictCutProbabilities(
 
     const inputTensor = new ort.Tensor(info.inputType, windowData, tensorDims);
     const outputs = await session.run({ [info.inputName]: inputTensor });
+    signal?.throwIfAborted();
+
     const singlePredTensor = outputs[info.outputName];
 
     if (!singlePredTensor) {
@@ -266,7 +326,19 @@ export async function predictCutProbabilities(
       predictions[frameIdx] = needsSigmoid ? sigmoid(rawVal) : clamp01(rawVal);
     }
 
-    onProgress?.((w + 1) / totalWindows);
+    const framesProcessed = Math.min(totalFrames, outBase + WINDOW_STRIDE);
+    if (onProgress) {
+      const partialSlice = predictions.slice(0, framesProcessed);
+      const cutsSoFar = extractAutoCutFrames(partialSlice, DEFAULT_CUT_CONFIG.threshold).length;
+      const spikes = downsampleSpikes(predictions, framesProcessed, totalFrames);
+      onProgress({
+        progress: (w + 1) / totalWindows,
+        framesProcessed,
+        totalFrames,
+        spikes,
+        cutsSoFar,
+      });
+    }
   }
 
   return predictions;

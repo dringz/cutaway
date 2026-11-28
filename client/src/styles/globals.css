@@ -1,21 +1,31 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "./tokens.css";
 
-@theme {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+:root,
+:root[data-density="comfortable"] {
+  --topbar-h: 48px;
+  --toolbar-h: 44px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --panel-pad: 16px;
+  --section-gap: 24px;
+  --panel-gap: 6px;
+  --library-w: 288px;
+  --inspector-w: 320px;
+}
 
-  --color-canvas: #0E0E10;
-  --color-panel: #161618;
-  --color-surface: #1E1E22;
-  --color-surface-hover: #27272C;
-  --color-border-subtle: #2A2A30;
-  --color-border-strong: #383840;
-  --color-text-primary: #ECECEF;
-  --color-text-secondary: #9A9AA4;
-  --color-text-muted: #666670;
-  --color-accent-playhead: #F59E0B;
-  --color-accent-cut: #DC4C4C;
-  --color-accent-focus: #3B82F6;
+:root[data-density="compact"] {
+  --topbar-h: 40px;
+  --toolbar-h: 36px;
+  --control-sm: 24px;
+  --control-md: 28px;
+  --panel-pad: 12px;
+  --section-gap: 16px;
+  --panel-gap: 6px;
+  --library-w: 252px;
+  --inspector-w: 296px;
 }
 
 @layer base {
@@ -31,13 +41,23 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #0E0E10;
-    color: #ECECEF;
+    overscroll-behavior: none;
+    background-color: var(--color-app);
+    color: var(--color-fg-1);
     font-family: var(--font-sans);
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  :lang(zh) {
+    line-height: 1.6;
+  }
+
+  img {
+    -webkit-user-drag: none;
+    user-drag: none;
   }
 
   input,
@@ -47,10 +67,10 @@
   }
 }
 
-/* Studio ultra-thin neutral scrollbars */
+/* Subtle dark scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2E2E35 transparent;
+  scrollbar-color: rgb(255 255 255 / 0.12) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -63,12 +83,12 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: #2E2E35;
-  border-radius: 3px;
+  background-color: rgb(255 255 255 / 0.12);
+  border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: #42424C;
+  background-color: rgb(255 255 255 / 0.22);
 }
 
 *::-webkit-scrollbar-corner {
@@ -80,26 +100,81 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Resizable panel separator styling */
+/* Floating-panel resizable separator (gap acts as handle, shows 2px indicator on hover/active) */
 .studio-separator {
   position: relative;
-  background-color: #2A2A30;
-  transition: background-color 120ms ease;
+  background-color: transparent;
   outline: none;
+  flex-shrink: 0;
 }
 
-.studio-separator:hover,
-.studio-separator[data-separator="active"],
-.studio-separator:focus-visible {
-  background-color: #52525C;
+.studio-separator::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  background-color: transparent;
+  transition: background-color 120ms ease;
 }
 
 .studio-separator[aria-orientation="vertical"] {
-  width: 1px;
+  width: var(--panel-gap);
   cursor: col-resize;
 }
 
+.studio-separator[aria-orientation="vertical"]::after {
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+}
+
 .studio-separator[aria-orientation="horizontal"] {
-  height: 1px;
+  height: var(--panel-gap);
   cursor: row-resize;
+}
+
+.studio-separator[aria-orientation="horizontal"]::after {
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.studio-separator:hover::after,
+.studio-separator[data-separator="active"]::after,
+.studio-separator:focus-visible::after {
+  background-color: var(--color-accent);
+}
+
+/* Radix menu & popover micro-motion (120ms) */
+@keyframes cs-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes cs-menu-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.cs-menu-motion[data-state="open"] {
+  animation: cs-menu-in 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cs-menu-motion[data-state="closed"] {
+  animation: cs-menu-out 90ms ease-in;
 }

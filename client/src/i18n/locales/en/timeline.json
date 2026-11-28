@@ -1,0 +1,41 @@
+{
+  "presets": {
+    "label": "Focus",
+    "overview": "Overview",
+    "pacing": "Pacing",
+    "review": "Detection Review",
+    "all": "All",
+    "custom": "Custom"
+  },
+  "lanes": {
+    "ruler": "Ruler",
+    "shots": "Shots",
+    "pacing": "Pacing",
+    "audio": "Audio",
+    "detection": "Detection",
+    "color": "Color",
+    "toggleVisibility": "Toggle {{lane}} lane"
+  },
+  "metric": {
+    "cpm": "CPM",
+    "asl": "Rolling ASL",
+    "aslShort": "ASL"
+  },
+  "window": "Window {{sec}}s",
+  "windowLabel": "Pacing window",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "fit": "Fit",
+  "threshold": "Threshold",
+  "thresholdValue": "TH {{value}}",
+  "manualCut": "Manual cut",
+  "removeCut": "Remove cut",
+  "hover": {
+    "shot": "Shot #{{index}}",
+    "cpm": "{{value}} CPM",
+    "rollingAsl": "{{value}}s ASL",
+    "audioRms": "Audio {{value}}%",
+    "confidence": "Confidence {{value}}",
+    "duration": "{{value}}s"
+  }
+}

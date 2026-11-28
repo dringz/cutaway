@@ -4,24 +4,26 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   buildShots,
   computeShotMetrics,
   DEFAULT_CUT_CONFIG,
   EMPTY_MANUAL_EDITS,
 } from '../../shared/analytics.js';
-import type { AnalysisDetail, AnalysisJobEvent } from '../../shared/types.js';
+import type { AnalysisDetail, AnalysisJobEvent, ApiErrorResponse } from '../../shared/types.js';
 import {
   deleteAnalysis,
   getAnalysis,
   getAnalysisDir,
   listAnalyses,
   resetDefaultDb,
+  restoreAnalysis,
   updateAnalysis,
 } from '../db.js';
 import { createApp } from '../index.js';
-import { analyzeVideo } from './analyzer.js';
+import { analyzeVideo, subscribeAllJobs } from './analyzer.js';
+import { jobQueue } from './jobQueue.js';
 import { getModelStatus } from './modelManager.js';
 import { disposeTransNetSession } from './transnetv2.js';
 
@@ -102,7 +104,12 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
     ]);
   }, 60_000);
 
+  afterEach(() => {
+    jobQueue.clear();
+  });
+
   afterAll(async () => {
+    jobQueue.clear();
     await disposeTransNetSession();
     resetDefaultDb();
     if (prevDataDir === undefined) {
@@ -115,7 +122,7 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
     }
   });
 
-  it('detects ground-truth cuts within <= 0.15s, extracts sprite/audio/barcode, persists to SQLite, and serves HTTP API', async () => {
+  it('detects ground-truth cuts within <= 0.15s, emits preview events < 4KB, supports soft-delete/restore, and serves HTTP API', async () => {
     const events: AnalysisJobEvent[] = [];
 
     const detail: AnalysisDetail = await analyzeVideo({
@@ -125,7 +132,7 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
       onEvent: (ev) => events.push(ev),
     });
 
-    // Pipeline stage events emitted cleanly
+    // Pipeline stage events emitted cleanly with messageKey and < 4KB payload
     const stages = new Set(events.map((e) => e.stage));
     expect(stages.has('probing')).toBe(true);
     expect(stages.has('decoding')).toBe(true);
@@ -134,6 +141,24 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
     expect(stages.has('sprites')).toBe(true);
     expect(stages.has('saving')).toBe(true);
     expect(events[events.length - 1]?.stage).toBe('done');
+
+    for (const ev of events) {
+      expect(ev.messageKey).toBeTruthy();
+      expect(Buffer.byteLength(JSON.stringify(ev), 'utf8')).toBeLessThan(4096);
+    }
+
+    // Preview streaming assertions: early coverUrl, incremental barcode, inference spikes & cutsSoFar
+    expect(events.some((e) => e.stage === 'probing' && e.preview?.coverUrl === `/api/analyses/${detail.id}/cover`)).toBe(true);
+    expect(events.some((e) => e.stage === 'decoding' && (e.preview?.barcode?.length ?? 0) > 0)).toBe(true);
+    expect(
+      events.some(
+        (e) =>
+          e.stage === 'inference' &&
+          (e.preview?.spikes?.length ?? 0) > 0 &&
+          (e.preview?.spikes?.length ?? 0) <= 240 &&
+          typeof e.preview?.cutsSoFar === 'number',
+      ),
+    ).toBe(true);
 
     // Video metadata & predictions
     expect(detail.width).toBe(320);
@@ -237,16 +262,73 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
     const frameBuf = await frameRes.arrayBuffer();
     expect(frameBuf.byteLength).toBeGreaterThan(200);
 
-    // Delete cleanup
-    const delRes = await app.request(`/api/analyses/${detail.id}`, { method: 'DELETE' });
-    expect(delRes.status).toBe(200);
+    // Soft-delete: hides analysis from list/get/patch while preserving disk files
+    const softDelRes = await app.request(`/api/analyses/${detail.id}`, { method: 'DELETE' });
+    expect(softDelRes.status).toBe(200);
+    expect(getAnalysis(detail.id)).toBeNull();
+    expect(listAnalyses().some((item) => item.id === detail.id)).toBe(false);
+    expect(updateAnalysis(detail.id, { title: 'Should Fail' })).toBeNull();
+    expect(fs.existsSync(analysisDir)).toBe(true);
+    expect(deleteAnalysis(detail.id)).toBe(false);
+
+    const missingGetRes = await app.request(`/api/analyses/${detail.id}`);
+    expect(missingGetRes.status).toBe(404);
+    const missingGetErr = (await missingGetRes.json()) as ApiErrorResponse;
+    expect(missingGetErr.code).toBe('ANALYSIS_NOT_FOUND');
+
+    // Restore via POST /api/analyses/:id/restore
+    const restoreRes = await app.request(`/api/analyses/${detail.id}/restore`, { method: 'POST' });
+    expect(restoreRes.status).toBe(200);
+    const restoredBody = (await restoreRes.json()) as { item: AnalysisDetail };
+    expect(restoredBody.item.id).toBe(detail.id);
+    expect(restoredBody.item.title).toBe('Renamed Synthetic Trailer');
+    expect(getAnalysis(detail.id)?.id).toBe(detail.id);
+    expect(listAnalyses().some((item) => item.id === detail.id)).toBe(true);
+    expect(fs.existsSync(path.join(analysisDir, 'sprite.webp'))).toBe(true);
+    expect(fs.existsSync(path.join(analysisDir, 'cover.webp'))).toBe(true);
+
+    // Restoring an already-active analysis returns null / 404
+    expect(restoreAnalysis(detail.id)).toBeNull();
+
+    // Permanent delete removes DB record AND disk files
+    const permDelRes = await app.request(`/api/analyses/${detail.id}?permanent=true`, { method: 'DELETE' });
+    expect(permDelRes.status).toBe(200);
     expect(getAnalysis(detail.id)).toBeNull();
     expect(fs.existsSync(analysisDir)).toBe(false);
-    expect(deleteAnalysis(detail.id)).toBe(false);
+
+    const restoreAfterPerm = await app.request(`/api/analyses/${detail.id}/restore`, { method: 'POST' });
+    expect(restoreAfterPerm.status).toBe(404);
+    const restoreErr = (await restoreAfterPerm.json()) as ApiErrorResponse;
+    expect(restoreErr.code).toBe('ANALYSIS_NOT_FOUND');
   }, 60_000);
 
-  it('streams SSE job progress via POST /api/analyses/local-path and PATCH updates metrics', async () => {
+  it('streams SSE job progress via POST /api/analyses/local-path, returns structured error codes, and PATCH updates metrics', async () => {
     const app = createApp();
+
+    // Verify structured error codes on invalid requests
+    const badJsonRes = await app.request('/api/analyses/local-path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: 'not-json',
+    });
+    expect(badJsonRes.status).toBe(400);
+    expect(((await badJsonRes.json()) as ApiErrorResponse).code).toBe('INVALID_JSON');
+
+    const missingPathRes = await app.request('/api/analyses/local-path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(missingPathRes.status).toBe(400);
+    expect(((await missingPathRes.json()) as ApiErrorResponse).code).toBe('MISSING_PATH');
+
+    const notFoundFileRes = await app.request('/api/analyses/local-path', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filePath: path.join(tmpRoot, 'does-not-exist.mp4') }),
+    });
+    expect(notFoundFileRes.status).toBe(400);
+    expect(((await notFoundFileRes.json()) as ApiErrorResponse).code).toBe('FILE_NOT_FOUND');
 
     const startRes = await app.request('/api/analyses/local-path', {
       method: 'POST',
@@ -292,7 +374,154 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
     expect(patched.title).toBe('SSE Job Updated');
     expect(patched.shotCount).toBe(5);
 
-    const delRes = await app.request(`/api/analyses/${analysisId}`, { method: 'DELETE' });
+    const delRes = await app.request(`/api/analyses/${analysisId}?permanent=true`, { method: 'DELETE' });
     expect(delRes.status).toBe(200);
   }, 60_000);
+
+  it('cancels a running uploaded job, terminates FFmpeg/pipeline, removes analysis directory, and emits cancelled', async () => {
+    const app = createApp();
+    const videoBytes = await fsp.readFile(videoPath);
+    const formData = new FormData();
+    formData.append('file', new File([videoBytes], 'upload_cancel.mp4', { type: 'video/mp4' }));
+    formData.append('title', 'Cancel Me');
+
+    const observedEvents: AnalysisJobEvent[] = [];
+    let resolveStarted!: () => void;
+    const startedPromise = new Promise<void>((resolve) => {
+      resolveStarted = resolve;
+    });
+
+    const unsubAll = subscribeAllJobs((ev) => {
+      observedEvents.push(ev);
+      if (ev.title === 'Cancel Me' && (ev.stage === 'probing' || ev.stage === 'decoding' || ev.stage === 'inference')) {
+        resolveStarted();
+      }
+    }, { replay: false });
+
+    const uploadRes = await app.request('/api/analyses/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    expect(uploadRes.status).toBe(200);
+    const { jobId } = (await uploadRes.json()) as { jobId: string };
+    expect(jobId).toBeTruthy();
+
+    // Find the created analysis directory (contains source.mp4)
+    const analysesDir = path.join(process.env.CUTSCOPE_DATA_DIR!, 'analyses');
+    const dirsBefore = (await fsp.readdir(analysesDir)).filter((name) =>
+      fs.existsSync(path.join(analysesDir, name, 'source.mp4')),
+    );
+    expect(dirsBefore.length).toBeGreaterThanOrEqual(1);
+    const uploadedDir = path.join(analysesDir, dirsBefore[dirsBefore.length - 1]);
+
+    // Wait for job to enter active execution
+    await startedPromise;
+
+    const cancelRes = await app.request(`/api/jobs/${jobId}/cancel`, { method: 'POST' });
+    expect(cancelRes.status).toBe(200);
+    const cancelJson = (await cancelRes.json()) as { ok: boolean; cancelled: boolean; event: AnalysisJobEvent };
+    expect(cancelJson.ok).toBe(true);
+    expect(cancelJson.cancelled).toBe(true);
+    expect(cancelJson.event.stage).toBe('cancelled');
+    expect(cancelJson.event.messageKey).toBe('jobs.stage.cancelled');
+
+    // Directory (including uploaded source.mp4 and early cover.webp) must be cleaned up
+    expect(fs.existsSync(uploadedDir)).toBe(false);
+
+    // No analysis saved for cancelled job
+    expect(listAnalyses().some((a) => a.title === 'Cancel Me')).toBe(false);
+
+    // Per-job SSE closes immediately on cancelled job
+    const perJobSse = await app.request(`/api/analyses/jobs/${jobId}/events`);
+    expect(perJobSse.status).toBe(200);
+    const sseText = await perJobSse.text();
+    expect(sseText).toContain('"stage":"cancelled"');
+
+    // Dismissing cancelled job succeeds
+    const dismissRes = await app.request(`/api/jobs/${jobId}`, { method: 'DELETE' });
+    expect(dismissRes.status).toBe(200);
+    const missingDismissRes = await app.request(`/api/jobs/${jobId}`, { method: 'DELETE' });
+    expect(missingDismissRes.status).toBe(404);
+    expect(((await missingDismissRes.json()) as ApiErrorResponse).code).toBe('JOB_NOT_FOUND');
+
+    unsubAll();
+  }, 60_000);
+
+  it('executes 3 queued jobs sequentially in FIFO order with queuePosition and streams them via global SSE /api/jobs/events', async () => {
+    const app = createApp();
+
+    // Open global SSE stream first
+    const sseRes = await app.request('/api/jobs/events');
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get('content-type')).toContain('text/event-stream');
+
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+    const streamedEvents: AnalysisJobEvent[] = [];
+    let buffer = '';
+
+    const submitJob = async (title: string): Promise<string> => {
+      const res = await app.request('/api/analyses/local-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filePath: videoPath, title }),
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { jobId: string };
+      return body.jobId;
+    };
+
+    const job1 = await submitJob('Queue Job 1');
+    const job2 = await submitJob('Queue Job 2');
+    const job3 = await submitJob('Queue Job 3');
+
+    // Check GET /api/jobs snapshot right after submission
+    const jobsRes = await app.request('/api/jobs');
+    expect(jobsRes.status).toBe(200);
+    const jobsJson = (await jobsRes.json()) as { items: AnalysisJobEvent[] };
+    const snap2 = jobsJson.items.find((j) => j.jobId === job2);
+    const snap3 = jobsJson.items.find((j) => j.jobId === job3);
+    expect(snap2?.stage).toBe('queued');
+    expect(snap2?.queuePosition).toBe(1);
+    expect(snap3?.stage).toBe('queued');
+    expect(snap3?.queuePosition).toBe(2);
+
+    // Read global SSE stream until all 3 jobs emit 'done'
+    const doneJobIds: string[] = [];
+    const analysisIds: string[] = [];
+
+    while (doneJobIds.length < 3) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const ev = JSON.parse(line.slice(5).trim()) as AnalysisJobEvent;
+        streamedEvents.push(ev);
+        if (ev.stage === 'done' && !doneJobIds.includes(ev.jobId)) {
+          doneJobIds.push(ev.jobId);
+          if (ev.analysisId) analysisIds.push(ev.analysisId);
+        }
+      }
+    }
+
+    await reader.cancel();
+
+    // FIFO completion order
+    expect(doneJobIds).toEqual([job1, job2, job3]);
+
+    // Verify job3 saw queuePosition 2 -> 1 in streamed events
+    const job3QueuedPositions = streamedEvents
+      .filter((e) => e.jobId === job3 && e.stage === 'queued' && e.queuePosition !== undefined)
+      .map((e) => e.queuePosition);
+    expect(job3QueuedPositions).toContain(2);
+    expect(job3QueuedPositions).toContain(1);
+
+    // Clean up created analyses
+    for (const id of analysisIds) {
+      await app.request(`/api/analyses/${id}?permanent=true`, { method: 'DELETE' });
+    }
+  }, 90_000);
 });

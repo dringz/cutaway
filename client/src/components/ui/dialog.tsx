@@ -33,8 +33,8 @@ export const DialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         'fixed left-1/2 top-1/2 z-50 w-full max-w-[500px] -translate-x-1/2 -translate-y-1/2',
-        'rounded-[6px] border border-[#383840] bg-[#161618] p-4 text-[#ECECEF] shadow-2xl',
-        'focus:outline-none',
+        'rounded-lg border border-line-strong bg-surface-1 p-5 text-fg-1 shadow-2xl',
+        'focus:outline-none cs-menu-motion',
         className,
       )}
       {...props}
@@ -43,9 +43,9 @@ export const DialogContent = React.forwardRef<
       {!hideClose && (
         <DialogPrimitive.Close
           aria-label="Close"
-          className="absolute right-3 top-3 inline-flex h-6 w-6 items-center justify-center rounded-[4px] text-[#9A9AA4] transition-colors hover:bg-[#27272C] hover:text-[#ECECEF] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#3B82F6] cursor-pointer"
+          className="absolute right-3.5 top-3.5 inline-flex h-7 w-7 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 cursor-pointer"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-4 w-4" strokeWidth={1.75} />
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>
@@ -57,7 +57,7 @@ export function DialogHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
-  return <div className={cn('flex flex-col gap-1 pr-6', className)} {...props} />;
+  return <div className={cn('flex flex-col gap-1 pr-7', className)} {...props} />;
 }
 
 export const DialogTitle = React.forwardRef<
@@ -66,7 +66,7 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-[14px] font-semibold tracking-tight text-[#ECECEF]', className)}
+    className={cn('text-[15px] font-semibold tracking-tight text-fg-1', className)}
     {...props}
   />
 ));
@@ -78,7 +78,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-[12px] text-[#9A9AA4]', className)}
+    className={cn('text-[13px] text-fg-2', className)}
     {...props}
   />
 ));

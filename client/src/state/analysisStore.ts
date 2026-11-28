@@ -1,0 +1,1021 @@
+import { startTransition } from 'react';
+import { create } from 'zustand';
+import {
+  DEFAULT_CUT_CONFIG,
+  EMPTY_MANUAL_EDITS,
+  buildShots,
+  computePacingCurve,
+  computeShotMetrics,
+  extractAutoCutFrames,
+  formatTimecode,
+} from '@shared/analytics';
+import type {
+  AnalysisDetail,
+  AnalysisDoc,
+  AnalysisSummary,
+  CutDetectionConfig,
+  ModelStatus,
+  PacingPoint,
+  ShotMetrics,
+  ShotSegment,
+  UpdateAnalysisPatch,
+} from '@shared/types';
+import {
+  deleteAnalysis,
+  downloadModel,
+  getAnalysis,
+  getHealth,
+  getModelStatus,
+  listAnalyses,
+  patchAnalysis,
+  restoreAnalysis,
+} from '@/lib/api';
+import { analysisCache, preloadImage } from '@/lib/analysisCache';
+import { areDocsEqual, cloneAnalysisDoc, type HistoryEntry } from '@/lib/history';
+import { useHistoryStore } from './historyStore';
+import { usePlaybackStore } from './playbackStore';
+import { usePrefsStore } from './prefsStore';
+
+const CUT_MATCH_TOLERANCE = 2;
+const PATCH_DEBOUNCE_MS = 450;
+const PENDING_PROGRESS_DELAY_MS = 200;
+const SPRITE_PRELOAD_TIMEOUT_MS = 300;
+const SAVED_BADGE_HOLD_MS = 1800;
+
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+export interface CommitDocMeta {
+  labelKey: string;
+  labelParams?: Record<string, string | number>;
+  mergeKey?: string;
+  focusTime?: number;
+}
+
+export interface GestureMeta {
+  labelKey: string;
+  labelParams?: Record<string, string | number>;
+  focusTime?: number;
+}
+
+export interface AnalysisStore {
+  activeId: string | null;
+  pendingId: string | null;
+  showPendingProgress: boolean;
+  analysis: AnalysisDetail | null;
+  shots: ShotSegment[];
+  metrics: ShotMetrics | null;
+  pacingCurve: PacingPoint[];
+  summaries: AnalysisSummary[];
+  libraryLoading: boolean;
+  highlightedBucketId: string | null;
+  saveState: SaveState;
+  saveError: string | null;
+  newlyCompletedIds: string[];
+  selectedJobId: string | null;
+  ffmpegOk: boolean | null;
+  modelStatus: ModelStatus | null;
+
+  fetchHealth: () => Promise<void>;
+  refreshModelStatus: () => Promise<ModelStatus | null>;
+  triggerModelDownload: () => Promise<void>;
+  refreshLibrary: () => Promise<AnalysisSummary[]>;
+  selectAnalysis: (id: string) => Promise<void>;
+  setSelectedJobId: (jobId: string | null) => void;
+  markNewlyCompleted: (analysisId: string) => void;
+  clearNewlyCompleted: (analysisId: string) => void;
+  setHighlightedBucketId: (bucketId: string | null) => void;
+  toggleHighlightedBucket: (bucketId: string) => void;
+
+  commitDoc: (
+    mutator: (doc: AnalysisDoc, detail: AnalysisDetail) => AnalysisDoc,
+    meta: CommitDocMeta,
+  ) => void;
+  beginDocGesture: (meta: GestureMeta) => void;
+  endDocGesture: () => void;
+  flushPendingPatch: (keepalive?: boolean) => Promise<void>;
+
+  deleteAnalysisById: (id: string) => Promise<void>;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  getUndoMeta: () => HistoryEntry | null;
+  getRedoMeta: () => HistoryEntry | null;
+
+  toggleCutAtFrame: (rawFrame: number) => void;
+  addCutAtFrame: (rawFrame: number) => void;
+  removeCutAtFrame: (rawFrame: number) => void;
+  mergeWithNextShot: (shotIndex: number) => void;
+  deleteShotStartCut: (shotIndex: number) => void;
+  renameAnalysis: (title: string) => void;
+  setShotNote: (shotIndex: number, note: string) => void;
+  updateConfig: (
+    partial: Partial<CutDetectionConfig>,
+    metaOverride?: Partial<CommitDocMeta>,
+  ) => void;
+  resetManualEdits: () => void;
+  resetConfig: () => void;
+}
+
+interface PendingPatch {
+  id: string;
+  patch: UpdateAnalysisPatch;
+}
+
+let selectSeq = 0;
+let selectAbortController: AbortController | null = null;
+let pendingProgressTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPatch: PendingPatch | null = null;
+let patchTimer: ReturnType<typeof setTimeout> | null = null;
+let savedBadgeTimer: ReturnType<typeof setTimeout> | null = null;
+let modelPollTimer: ReturnType<typeof setInterval> | null = null;
+
+function extractAnalysisDoc(detail: AnalysisDetail): AnalysisDoc {
+  return cloneAnalysisDoc({
+    title: detail.title,
+    config: detail.config,
+    manualEdits: detail.manualEdits,
+    notes: detail.notes,
+  });
+}
+
+function applyAnalysisDoc(detail: AnalysisDetail, doc: AnalysisDoc): AnalysisDetail {
+  const cloned = cloneAnalysisDoc(doc);
+  return {
+    ...detail,
+    title: cloned.title,
+    config: cloned.config,
+    manualEdits: cloned.manualEdits,
+    notes: cloned.notes,
+  };
+}
+
+function diffDocPatch(prev: AnalysisDoc, next: AnalysisDoc): UpdateAnalysisPatch {
+  const patch: UpdateAnalysisPatch = {};
+  if (prev.title !== next.title) {
+    patch.title = next.title;
+  }
+  const configPatch: Partial<CutDetectionConfig> = {};
+  if (prev.config.threshold !== next.config.threshold) {
+    configPatch.threshold = next.config.threshold;
+  }
+  if (prev.config.minShotSec !== next.config.minShotSec) {
+    configPatch.minShotSec = next.config.minShotSec;
+  }
+  if (prev.config.pacingWindowSec !== next.config.pacingWindowSec) {
+    configPatch.pacingWindowSec = next.config.pacingWindowSec;
+  }
+  if (Object.keys(configPatch).length > 0) {
+    patch.config = configPatch;
+  }
+  if (
+    prev.manualEdits.addedFrames.length !== next.manualEdits.addedFrames.length ||
+    prev.manualEdits.removedFrames.length !== next.manualEdits.removedFrames.length ||
+    prev.manualEdits.addedFrames.some((v, i) => v !== next.manualEdits.addedFrames[i]) ||
+    prev.manualEdits.removedFrames.some((v, i) => v !== next.manualEdits.removedFrames[i])
+  ) {
+    patch.manualEdits = {
+      addedFrames: [...next.manualEdits.addedFrames],
+      removedFrames: [...next.manualEdits.removedFrames],
+    };
+  }
+  const prevNoteKeys = Object.keys(prev.notes);
+  const nextNoteKeys = Object.keys(next.notes);
+  const notesChanged =
+    prevNoteKeys.length !== nextNoteKeys.length ||
+    prevNoteKeys.some((k) => prev.notes[k] !== next.notes[k]);
+  if (notesChanged) {
+    patch.notes = { ...next.notes };
+  }
+  return patch;
+}
+
+function deriveAnalytics(detail: AnalysisDetail | null): {
+  shots: ShotSegment[];
+  metrics: ShotMetrics | null;
+  pacingCurve: PacingPoint[];
+} {
+  if (!detail) {
+    return { shots: [], metrics: null, pacingCurve: [] };
+  }
+  const shots = buildShots(
+    detail.totalFrames,
+    detail.fps,
+    detail.predictions,
+    detail.config,
+    detail.manualEdits,
+  );
+  const metrics = computeShotMetrics(shots, detail.durationSec);
+  const pacingCurve = computePacingCurve(
+    shots,
+    detail.durationSec,
+    detail.config.pacingWindowSec,
+    180,
+  );
+  return { shots, metrics, pacingCurve };
+}
+
+function detailToSummary(detail: AnalysisDetail, metrics?: ShotMetrics | null): AnalysisSummary {
+  return {
+    id: detail.id,
+    title: detail.title,
+    sourceType: detail.sourceType,
+    durationSec: detail.durationSec,
+    fps: detail.fps,
+    width: detail.width,
+    height: detail.height,
+    totalFrames: detail.totalFrames,
+    shotCount: metrics?.shotCount ?? detail.shotCount,
+    asl: metrics?.asl ?? detail.asl,
+    cpm: metrics?.cpm ?? detail.cpm,
+    coverTimestampSec: detail.coverTimestampSec,
+    hasAudio: detail.hasAudio,
+    createdAt: detail.createdAt,
+    updatedAt: detail.updatedAt,
+  };
+}
+
+function syncSummaryList(
+  summaries: AnalysisSummary[],
+  detail: AnalysisDetail,
+  metrics: ShotMetrics | null,
+): AnalysisSummary[] {
+  let found = false;
+  const next = summaries.map((item) => {
+    if (item.id !== detail.id) return item;
+    found = true;
+    return {
+      ...item,
+      title: detail.title,
+      shotCount: metrics?.shotCount ?? item.shotCount,
+      asl: metrics?.asl ?? item.asl,
+      cpm: metrics?.cpm ?? item.cpm,
+    };
+  });
+  return found ? next : summaries;
+}
+
+function clearPendingProgressTimer(): void {
+  if (pendingProgressTimer !== null) {
+    clearTimeout(pendingProgressTimer);
+    pendingProgressTimer = null;
+  }
+}
+
+function clearPatchTimer(): void {
+  if (patchTimer !== null) {
+    clearTimeout(patchTimer);
+    patchTimer = null;
+  }
+}
+
+function clearSavedBadgeTimer(): void {
+  if (savedBadgeTimer !== null) {
+    clearTimeout(savedBadgeTimer);
+    savedBadgeTimer = null;
+  }
+}
+
+function clearModelPollTimer(): void {
+  if (modelPollTimer !== null) {
+    clearInterval(modelPollTimer);
+    modelPollTimer = null;
+  }
+}
+
+export const useAnalysisStore = create<AnalysisStore>((set, get) => {
+  const schedulePatch = (id: string, partial: UpdateAnalysisPatch) => {
+    if (Object.keys(partial).length === 0) return;
+
+    if (pendingPatch && pendingPatch.id !== id) {
+      void get().flushPendingPatch(false);
+    }
+
+    const prev = pendingPatch?.patch ?? {};
+    const merged: UpdateAnalysisPatch = {
+      ...prev,
+      ...partial,
+      config: partial.config ? { ...(prev.config ?? {}), ...partial.config } : prev.config,
+    };
+    pendingPatch = { id, patch: merged };
+
+    clearPatchTimer();
+    patchTimer = setTimeout(() => {
+      patchTimer = null;
+      void get().flushPendingPatch(false);
+    }, PATCH_DEBOUNCE_MS);
+  };
+
+  const commitLoadedDetail = (detail: AnalysisDetail) => {
+    const derived = deriveAnalytics(detail);
+    startTransition(() => {
+      set((s) => ({
+        activeId: detail.id,
+        pendingId: null,
+        showPendingProgress: false,
+        analysis: detail,
+        shots: derived.shots,
+        metrics: derived.metrics,
+        pacingCurve: derived.pacingCurve,
+        summaries: syncSummaryList(s.summaries, detail, derived.metrics),
+        highlightedBucketId: null,
+        saveState: 'idle',
+        saveError: null,
+        newlyCompletedIds: s.newlyCompletedIds.filter((item) => item !== detail.id),
+        selectedJobId: null,
+      }));
+    });
+    usePlaybackStore.getState().resetForAnalysis();
+    usePrefsStore.getState().pushRecentAnalysisId(detail.id);
+  };
+
+  const applyDocToActive = (nextDoc: AnalysisDoc, patch: UpdateAnalysisPatch) => {
+    const current = get().analysis;
+    if (!current) return;
+    const nextDetail = applyAnalysisDoc(current, nextDoc);
+    analysisCache.set(nextDetail.id, nextDetail);
+    const derived = deriveAnalytics(nextDetail);
+    set((s) => ({
+      analysis: nextDetail,
+      shots: derived.shots,
+      metrics: derived.metrics,
+      pacingCurve: derived.pacingCurve,
+      summaries: syncSummaryList(s.summaries, nextDetail, derived.metrics),
+    }));
+    schedulePatch(nextDetail.id, patch);
+  };
+
+  const removeFromLocalState = (id: string) => {
+    analysisCache.delete(id);
+    usePrefsStore.getState().removeRecentAnalysisId(id);
+
+    if (pendingPatch?.id === id) {
+      clearPatchTimer();
+      pendingPatch = null;
+    }
+
+    const currentActiveId = get().activeId;
+    const remaining = get().summaries.filter((item) => item.id !== id);
+
+    set((s) => ({
+      summaries: remaining,
+      newlyCompletedIds: s.newlyCompletedIds.filter((item) => item !== id),
+    }));
+
+    if (currentActiveId === id) {
+      if (remaining.length > 0) {
+        void get().selectAnalysis(remaining[0].id);
+      } else {
+        selectSeq += 1;
+        selectAbortController?.abort();
+        selectAbortController = null;
+        clearPendingProgressTimer();
+        usePlaybackStore.getState().resetForAnalysis();
+        set({
+          activeId: null,
+          pendingId: null,
+          showPendingProgress: false,
+          analysis: null,
+          shots: [],
+          metrics: null,
+          pacingCurve: [],
+          highlightedBucketId: null,
+          saveState: 'idle',
+          saveError: null,
+        });
+      }
+    }
+  };
+
+  const startModelPolling = () => {
+    clearModelPollTimer();
+    modelPollTimer = setInterval(() => {
+      void getModelStatus()
+        .then((status) => {
+          set({ modelStatus: status });
+          if (!status.downloading) {
+            clearModelPollTimer();
+          }
+        })
+        .catch(() => {
+          // Ignore transient polling failures
+        });
+    }, 800);
+  };
+
+  return {
+    activeId: null,
+    pendingId: null,
+    showPendingProgress: false,
+    analysis: null,
+    shots: [],
+    metrics: null,
+    pacingCurve: [],
+    summaries: [],
+    libraryLoading: true,
+    highlightedBucketId: null,
+    saveState: 'idle',
+    saveError: null,
+    newlyCompletedIds: [],
+    selectedJobId: null,
+    ffmpegOk: null,
+    modelStatus: null,
+
+    fetchHealth: async () => {
+      try {
+        const health = await getHealth();
+        set({ ffmpegOk: health.ffmpeg, modelStatus: health.model });
+        if (health.model.downloading) {
+          startModelPolling();
+        }
+      } catch {
+        // Ignore offline boot error
+      }
+    },
+
+    refreshModelStatus: async () => {
+      try {
+        const status = await getModelStatus();
+        set({ modelStatus: status });
+        if (status.downloading) {
+          startModelPolling();
+        } else {
+          clearModelPollTimer();
+        }
+        return status;
+      } catch {
+        return null;
+      }
+    },
+
+    triggerModelDownload: async () => {
+      set((s) => ({
+        modelStatus: {
+          ready: false,
+          path: s.modelStatus?.path ?? './data/models/transnetv2.onnx',
+          downloading: true,
+          progress: s.modelStatus?.progress ?? 0,
+        },
+      }));
+      startModelPolling();
+      try {
+        const status = await downloadModel();
+        set({ modelStatus: status });
+        if (!status.downloading) {
+          clearModelPollTimer();
+        }
+      } catch (err) {
+        clearModelPollTimer();
+        set((s) => ({
+          modelStatus: {
+            ready: false,
+            path: s.modelStatus?.path ?? './data/models/transnetv2.onnx',
+            downloading: false,
+            error: err instanceof Error ? err.message : 'Download failed',
+          },
+        }));
+      }
+    },
+
+    refreshLibrary: async () => {
+      set({ libraryLoading: true });
+      try {
+        const items = await listAnalyses();
+        set({ summaries: items, libraryLoading: false });
+        return items;
+      } catch (err) {
+        set({ libraryLoading: false });
+        throw err;
+      }
+    },
+
+    selectAnalysis: async (id) => {
+      if (!id) return;
+
+      // Flush edits for the previous analysis before switching
+      if (pendingPatch && pendingPatch.id !== id) {
+        await get().flushPendingPatch(false);
+      }
+
+      // Close any active gesture before switching analyses
+      useHistoryStore.getState().endGesture();
+
+      selectSeq += 1;
+      const token = selectSeq;
+
+      selectAbortController?.abort();
+      selectAbortController = null;
+      clearPendingProgressTimer();
+
+      const cached = analysisCache.get(id);
+      if (cached) {
+        // Already cached: commit immediately without flicker
+        commitLoadedDetail(cached);
+        return;
+      }
+
+      // Stale-while-revalidate: keep showing previous analysis while fetching next
+      set({
+        pendingId: id,
+        showPendingProgress: false,
+        selectedJobId: null,
+      });
+
+      pendingProgressTimer = setTimeout(() => {
+        pendingProgressTimer = null;
+        if (selectSeq === token && get().pendingId === id) {
+          set({ showPendingProgress: true });
+        }
+      }, PENDING_PROGRESS_DELAY_MS);
+
+      const controller = new AbortController();
+      selectAbortController = controller;
+
+      try {
+        const detail = await getAnalysis(id, controller.signal);
+        if (selectSeq !== token) return;
+
+        analysisCache.set(detail.id, detail);
+
+        // Pre-decode sprite sheet (capped at 300ms) so Filmstrip/Storyboard paints cleanly
+        await preloadImage(detail.sprite?.url, SPRITE_PRELOAD_TIMEOUT_MS);
+        if (selectSeq !== token) return;
+
+        clearPendingProgressTimer();
+        if (selectAbortController === controller) {
+          selectAbortController = null;
+        }
+        commitLoadedDetail(detail);
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+        if (selectSeq === token) {
+          clearPendingProgressTimer();
+          if (selectAbortController === controller) {
+            selectAbortController = null;
+          }
+          set({ pendingId: null, showPendingProgress: false });
+        }
+      }
+    },
+
+    setSelectedJobId: (selectedJobId) => set({ selectedJobId }),
+
+    markNewlyCompleted: (analysisId) =>
+      set((s) => {
+        if (s.activeId === analysisId || s.newlyCompletedIds.includes(analysisId)) {
+          return s;
+        }
+        return { newlyCompletedIds: [...s.newlyCompletedIds, analysisId] };
+      }),
+
+    clearNewlyCompleted: (analysisId) =>
+      set((s) => ({
+        newlyCompletedIds: s.newlyCompletedIds.filter((item) => item !== analysisId),
+      })),
+
+    setHighlightedBucketId: (highlightedBucketId) => set({ highlightedBucketId }),
+    toggleHighlightedBucket: (bucketId) =>
+      set((s) => ({
+        highlightedBucketId: s.highlightedBucketId === bucketId ? null : bucketId,
+      })),
+
+    flushPendingPatch: async (keepalive = false) => {
+      clearPatchTimer();
+      const currentPending = pendingPatch;
+      if (!currentPending) return;
+      pendingPatch = null;
+
+      set({ saveState: 'saving', saveError: null });
+      try {
+        await patchAnalysis(currentPending.id, currentPending.patch, { keepalive });
+        set({ saveState: 'saved', saveError: null });
+        clearSavedBadgeTimer();
+        savedBadgeTimer = setTimeout(() => {
+          savedBadgeTimer = null;
+          if (get().saveState === 'saved') {
+            set({ saveState: 'idle' });
+          }
+        }, SAVED_BADGE_HOLD_MS);
+      } catch (err) {
+        set({
+          saveState: 'error',
+          saveError: err instanceof Error ? err.message : 'Failed to save changes',
+        });
+      }
+    },
+
+    beginDocGesture: (meta) => {
+      const analysis = get().analysis;
+      if (!analysis) return;
+      useHistoryStore.getState().beginGesture({
+        analysisId: analysis.id,
+        labelKey: meta.labelKey,
+        labelParams: meta.labelParams,
+        before: extractAnalysisDoc(analysis),
+        focusTime: meta.focusTime,
+      });
+    },
+
+    endDocGesture: () => {
+      useHistoryStore.getState().endGesture();
+    },
+
+    commitDoc: (mutator, meta) => {
+      const analysis = get().analysis;
+      if (!analysis) return;
+
+      const before = extractAnalysisDoc(analysis);
+      const after = mutator(cloneAnalysisDoc(before), analysis);
+      if (areDocsEqual(before, after)) return;
+
+      useHistoryStore.getState().commitDoc({
+        analysisId: analysis.id,
+        labelKey: meta.labelKey,
+        labelParams: meta.labelParams,
+        before,
+        after,
+        mergeKey: meta.mergeKey,
+        focusTime: meta.focusTime,
+      });
+
+      applyDocToActive(after, diffDocPatch(before, after));
+    },
+
+    deleteAnalysisById: async (id) => {
+      const { summaries, analysis } = get();
+      const summary =
+        summaries.find((item) => item.id === id) ??
+        (analysis && analysis.id === id ? detailToSummary(analysis, get().metrics) : null);
+
+      if (pendingPatch?.id === id) {
+        clearPatchTimer();
+        pendingPatch = null;
+      }
+
+      // Immediate soft-delete on server (NO Toast, NO 6s timer)
+      await deleteAnalysis(id);
+
+      if (summary) {
+        useHistoryStore.getState().recordDeleteAnalysis({
+          analysisId: id,
+          title: summary.title,
+          summary,
+        });
+      }
+
+      removeFromLocalState(id);
+    },
+
+    undo: async () => {
+      const activeId = get().activeId;
+      const entry = useHistoryStore.getState().undo(activeId);
+      if (!entry) return;
+
+      if (entry.kind === 'doc') {
+        const current = get().analysis;
+        if (!current || current.id !== entry.analysisId) return;
+        applyDocToActive(entry.before, diffDocPatch(entry.after, entry.before));
+        if (entry.focusTime !== undefined) {
+          const playback = usePlaybackStore.getState();
+          playback.seek(entry.focusTime, { duration: current.durationSec });
+          playback.flashPlayheadAt(entry.focusTime);
+        }
+        return;
+      }
+
+      // Restore soft-deleted analysis immediately
+      try {
+        const restored = await restoreAnalysis(entry.analysisId);
+        analysisCache.set(restored.id, restored);
+        const derived = deriveAnalytics(restored);
+        const restoredSummary = detailToSummary(restored, derived.metrics);
+
+        set((s) => {
+          const withoutDup = s.summaries.filter((item) => item.id !== restored.id);
+          const nextSummaries = [restoredSummary, ...withoutDup].sort(
+            (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+          );
+          return { summaries: nextSummaries };
+        });
+
+        await get().selectAnalysis(restored.id);
+      } catch (err) {
+        set({
+          saveState: 'error',
+          saveError: err instanceof Error ? err.message : 'Failed to restore analysis',
+        });
+      }
+    },
+
+    redo: async () => {
+      const activeId = get().activeId;
+      const entry = useHistoryStore.getState().redo(activeId);
+      if (!entry) return;
+
+      if (entry.kind === 'doc') {
+        const current = get().analysis;
+        if (!current || current.id !== entry.analysisId) return;
+        applyDocToActive(entry.after, diffDocPatch(entry.before, entry.after));
+        if (entry.focusTime !== undefined) {
+          const playback = usePlaybackStore.getState();
+          playback.seek(entry.focusTime, { duration: current.durationSec });
+          playback.flashPlayheadAt(entry.focusTime);
+        }
+        return;
+      }
+
+      // Soft-delete again on redo without recording a duplicate history entry
+      try {
+        await deleteAnalysis(entry.analysisId);
+        removeFromLocalState(entry.analysisId);
+      } catch (err) {
+        set({
+          saveState: 'error',
+          saveError: err instanceof Error ? err.message : 'Failed to delete analysis',
+        });
+      }
+    },
+
+    canUndo: () => useHistoryStore.getState().canUndo(get().activeId),
+    canRedo: () => useHistoryStore.getState().canRedo(get().activeId),
+    getUndoMeta: () => useHistoryStore.getState().peekUndo(get().activeId),
+    getRedoMeta: () => useHistoryStore.getState().peekRedo(get().activeId),
+
+    toggleCutAtFrame: (rawFrame) => {
+      const analysis = get().analysis;
+      if (!analysis || analysis.totalFrames <= 2) return;
+
+      const frame = Math.max(1, Math.min(analysis.totalFrames - 1, Math.round(rawFrame)));
+      const autoFrames = extractAutoCutFrames(analysis.predictions, analysis.config.threshold);
+      const focusTime = frame / analysis.fps;
+      const tc = formatTimecode(focusTime, analysis.fps);
+
+      const prevAdded = analysis.manualEdits.addedFrames;
+      const prevRemoved = analysis.manualEdits.removedFrames;
+      const matchingAddedIdx = prevAdded.findIndex(
+        (f) => Math.abs(f - frame) <= CUT_MATCH_TOLERANCE,
+      );
+      const matchingAuto = autoFrames.find((f) => Math.abs(f - frame) <= CUT_MATCH_TOLERANCE);
+      const matchingRemovedIdx =
+        matchingAuto !== undefined
+          ? prevRemoved.findIndex((r) => Math.abs(r - matchingAuto) <= CUT_MATCH_TOLERANCE)
+          : -1;
+
+      const isRemoving =
+        matchingAddedIdx !== -1 || (matchingAuto !== undefined && matchingRemovedIdx === -1);
+
+      get().commitDoc(
+        (doc) => {
+          let nextAdded = [...doc.manualEdits.addedFrames];
+          let nextRemoved = [...doc.manualEdits.removedFrames];
+
+          if (matchingAddedIdx !== -1) {
+            nextAdded.splice(matchingAddedIdx, 1);
+          } else if (matchingAuto !== undefined) {
+            if (matchingRemovedIdx !== -1) {
+              nextRemoved.splice(matchingRemovedIdx, 1);
+            } else {
+              nextRemoved.push(matchingAuto);
+            }
+          } else {
+            nextAdded.push(frame);
+          }
+
+          nextAdded = Array.from(new Set(nextAdded)).sort((a, b) => a - b);
+          nextRemoved = Array.from(new Set(nextRemoved)).sort((a, b) => a - b);
+
+          return {
+            ...doc,
+            manualEdits: { addedFrames: nextAdded, removedFrames: nextRemoved },
+          };
+        },
+        {
+          labelKey: isRemoving ? 'common:undoAction.removeCut' : 'common:undoAction.addCut',
+          labelParams: { time: tc },
+          focusTime,
+        },
+      );
+    },
+
+    addCutAtFrame: (rawFrame) => {
+      const analysis = get().analysis;
+      if (!analysis || analysis.totalFrames <= 2) return;
+
+      const frame = Math.max(1, Math.min(analysis.totalFrames - 1, Math.round(rawFrame)));
+      const autoFrames = extractAutoCutFrames(analysis.predictions, analysis.config.threshold);
+      const focusTime = frame / analysis.fps;
+      const tc = formatTimecode(focusTime, analysis.fps);
+
+      get().commitDoc(
+        (doc) => {
+          let nextAdded = [...doc.manualEdits.addedFrames];
+          let nextRemoved = [...doc.manualEdits.removedFrames];
+
+          const matchingAuto = autoFrames.find((f) => Math.abs(f - frame) <= CUT_MATCH_TOLERANCE);
+          if (matchingAuto !== undefined) {
+            const removedIdx = nextRemoved.findIndex(
+              (r) => Math.abs(r - matchingAuto) <= CUT_MATCH_TOLERANCE,
+            );
+            if (removedIdx !== -1) {
+              nextRemoved.splice(removedIdx, 1);
+            } else if (!nextAdded.some((f) => Math.abs(f - frame) <= CUT_MATCH_TOLERANCE)) {
+              // Auto cut is already active; nothing to change
+              return doc;
+            }
+          } else if (!nextAdded.some((f) => Math.abs(f - frame) <= CUT_MATCH_TOLERANCE)) {
+            nextAdded.push(frame);
+          }
+
+          nextAdded = Array.from(new Set(nextAdded)).sort((a, b) => a - b);
+          nextRemoved = Array.from(new Set(nextRemoved)).sort((a, b) => a - b);
+
+          return {
+            ...doc,
+            manualEdits: { addedFrames: nextAdded, removedFrames: nextRemoved },
+          };
+        },
+        {
+          labelKey: 'common:undoAction.addCut',
+          labelParams: { time: tc },
+          focusTime,
+        },
+      );
+    },
+
+    removeCutAtFrame: (rawFrame) => {
+      const analysis = get().analysis;
+      if (!analysis || analysis.totalFrames <= 2) return;
+
+      const frame = Math.max(1, Math.min(analysis.totalFrames - 1, Math.round(rawFrame)));
+      const autoFrames = extractAutoCutFrames(analysis.predictions, analysis.config.threshold);
+      const focusTime = frame / analysis.fps;
+      const tc = formatTimecode(focusTime, analysis.fps);
+
+      get().commitDoc(
+        (doc) => {
+          let nextAdded = doc.manualEdits.addedFrames.filter(
+            (f) => Math.abs(f - frame) > CUT_MATCH_TOLERANCE,
+          );
+          let nextRemoved = [...doc.manualEdits.removedFrames];
+
+          const matchingAuto = autoFrames.find((f) => Math.abs(f - frame) <= CUT_MATCH_TOLERANCE);
+          if (
+            matchingAuto !== undefined &&
+            !nextRemoved.some((r) => Math.abs(r - matchingAuto) <= CUT_MATCH_TOLERANCE)
+          ) {
+            nextRemoved.push(matchingAuto);
+          }
+
+          nextAdded = Array.from(new Set(nextAdded)).sort((a, b) => a - b);
+          nextRemoved = Array.from(new Set(nextRemoved)).sort((a, b) => a - b);
+
+          return {
+            ...doc,
+            manualEdits: { addedFrames: nextAdded, removedFrames: nextRemoved },
+          };
+        },
+        {
+          labelKey: 'common:undoAction.removeCut',
+          labelParams: { time: tc },
+          focusTime,
+        },
+      );
+    },
+
+    mergeWithNextShot: (shotIndex) => {
+      const shots = get().shots;
+      const nextShot = shots.find((s) => s.index === shotIndex + 1);
+      if (!nextShot || nextShot.startFrame <= 0) return;
+      get().removeCutAtFrame(nextShot.startFrame);
+    },
+
+    deleteShotStartCut: (shotIndex) => {
+      if (shotIndex <= 1) return;
+      const shot = get().shots.find((s) => s.index === shotIndex);
+      if (!shot || shot.startFrame <= 0) return;
+      get().removeCutAtFrame(shot.startFrame);
+    },
+
+    renameAnalysis: (rawTitle) => {
+      const trimmed = rawTitle.trim();
+      if (!trimmed) return;
+      get().commitDoc(
+        (doc) => ({
+          ...doc,
+          title: trimmed,
+        }),
+        {
+          labelKey: 'common:undoAction.rename',
+          labelParams: { title: trimmed },
+        },
+      );
+    },
+
+    setShotNote: (shotIndex, note) => {
+      const shot = get().shots.find((s) => s.index === shotIndex);
+      const key = String(shotIndex);
+      get().commitDoc(
+        (doc) => {
+          const nextNotes = { ...doc.notes };
+          if (note.length === 0) {
+            delete nextNotes[key];
+          } else {
+            nextNotes[key] = note;
+          }
+          return {
+            ...doc,
+            notes: nextNotes,
+          };
+        },
+        {
+          labelKey: 'common:undoAction.editNote',
+          labelParams: { shot: shotIndex },
+          mergeKey: `note:${shotIndex}`,
+          focusTime: shot?.startSec,
+        },
+      );
+    },
+
+    updateConfig: (partial, metaOverride) => {
+      let defaultLabelKey = 'common:undoAction.pacingWindow';
+      if (partial.threshold !== undefined) {
+        defaultLabelKey = 'common:undoAction.threshold';
+      } else if (partial.minShotSec !== undefined) {
+        defaultLabelKey = 'common:undoAction.minShot';
+      }
+
+      get().commitDoc(
+        (doc) => ({
+          ...doc,
+          config: {
+            ...doc.config,
+            ...partial,
+          },
+        }),
+        {
+          labelKey: metaOverride?.labelKey ?? defaultLabelKey,
+          labelParams: metaOverride?.labelParams,
+          mergeKey: metaOverride?.mergeKey,
+          focusTime: metaOverride?.focusTime,
+        },
+      );
+    },
+
+    resetManualEdits: () => {
+      get().commitDoc(
+        (doc) => ({
+          ...doc,
+          manualEdits: {
+            addedFrames: [...EMPTY_MANUAL_EDITS.addedFrames],
+            removedFrames: [...EMPTY_MANUAL_EDITS.removedFrames],
+          },
+        }),
+        {
+          labelKey: 'common:undoAction.resetManualEdits',
+        },
+      );
+    },
+
+    resetConfig: () => {
+      get().commitDoc(
+        (doc) => ({
+          ...doc,
+          config: { ...DEFAULT_CUT_CONFIG },
+        }),
+        {
+          labelKey: 'common:undoAction.resetConfig',
+        },
+      );
+    },
+  };
+});
+
+/**
+ * Installs page-unload and tab-hidden listeners that flush any pending debounced
+ * PATCH using `fetch(..., { keepalive: true })` so recent edits are never lost.
+ */
+export function installUnloadFlushHandlers(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return () => {};
+  }
+
+  const handleBeforeUnload = () => {
+    void useAnalysisStore.getState().flushPendingPatch(true);
+  };
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      void useAnalysisStore.getState().flushPendingPatch(true);
+    }
+  };
+
+  window.addEventListener('beforeunload', handleBeforeUnload);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  return () => {
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+  };
+}

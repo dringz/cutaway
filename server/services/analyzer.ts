@@ -10,75 +10,160 @@ import {
 import type {
   AnalysisDetail,
   AnalysisJobEvent,
+  AnalysisJobPreview,
   AnalysisJobStage,
   AnalysisSourceType,
+  ColorBarcodeBin,
 } from '../../shared/types.js';
 import { getAnalysisDir, insertAnalysis } from '../db.js';
 import {
+  createAbortError,
   extractAudioEnvelope,
+  extractCoverImage,
   extractLowResFramesAndBarcode,
   generateSpriteSheet,
+  isAbortError,
   probeVideo,
 } from './ffmpeg.js';
+import {
+  jobQueue,
+  type CancelJobResult,
+  type DismissJobResult,
+  type JobEventListener,
+} from './jobQueue.js';
 import { ensureModel } from './modelManager.js';
 import { predictCutProbabilities } from './transnetv2.js';
 
-const JOB_RETENTION_MS = 30 * 60 * 1000;
+export type { JobEventListener } from './jobQueue.js';
 
-export type JobEventListener = (event: AnalysisJobEvent) => void;
+const STREAM_THROTTLE_MS = 250; // <= 4Hz
+const MAX_EVENT_BYTES = 4000; // Strictly < 4KB
 
-interface ActiveJob {
-  latestEvent: AnalysisJobEvent;
-  listeners: Set<JobEventListener>;
-  finishedAt?: number;
+function downsampleBarcode(bins: ColorBarcodeBin[], targetCount: number): ColorBarcodeBin[] {
+  if (bins.length <= targetCount || targetCount <= 0) return bins;
+  const out = new Array<ColorBarcodeBin>(targetCount);
+  for (let i = 0; i < targetCount; i += 1) {
+    const start = Math.floor((i * bins.length) / targetCount);
+    const end = Math.max(start + 1, Math.min(bins.length, Math.floor(((i + 1) * bins.length) / targetCount)));
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    let luma = 0;
+    let t = 0;
+    const count = end - start;
+    for (let j = start; j < end; j += 1) {
+      r += bins[j].r;
+      g += bins[j].g;
+      b += bins[j].b;
+      luma += bins[j].luma;
+      t += bins[j].t;
+    }
+    out[i] = {
+      t: Math.round((t / count) * 100) / 100,
+      r: Math.round(r / count),
+      g: Math.round(g / count),
+      b: Math.round(b / count),
+      luma: Math.round((luma / count) * 100) / 100,
+    };
+  }
+  return out;
 }
 
-const jobs = new Map<string, ActiveJob>();
+function downsampleSpikes(spikes: number[], targetCount: number): number[] {
+  if (spikes.length <= targetCount || targetCount <= 0) return spikes;
+  const out = new Array<number>(targetCount);
+  for (let i = 0; i < targetCount; i += 1) {
+    const start = Math.floor((i * spikes.length) / targetCount);
+    const end = Math.max(start + 1, Math.min(spikes.length, Math.floor(((i + 1) * spikes.length) / targetCount)));
+    let maxVal = 0;
+    for (let j = start; j < end; j += 1) {
+      if (spikes[j] > maxVal) maxVal = spikes[j];
+    }
+    out[i] = Math.round(maxVal * 100) / 100;
+  }
+  return out;
+}
 
-function cleanupExpiredJobs(): void {
-  const now = Date.now();
-  for (const [id, job] of jobs.entries()) {
-    if (job.finishedAt && now - job.finishedAt > JOB_RETENTION_MS && job.listeners.size === 0) {
-      jobs.delete(id);
+function fitEventToByteBudget(event: AnalysisJobEvent): AnalysisJobEvent {
+  if (!event.preview) return event;
+  if (Buffer.byteLength(JSON.stringify(event), 'utf8') <= MAX_EVENT_BYTES) {
+    return event;
+  }
+
+  let candidatePreview: AnalysisJobPreview = { ...event.preview };
+  const barcodeSteps = [56, 42, 30, 20, 12];
+  const spikeSteps = [180, 140, 100, 64, 32];
+
+  for (let i = 0; i < barcodeSteps.length; i += 1) {
+    if (candidatePreview.barcode && candidatePreview.barcode.length > barcodeSteps[i]) {
+      candidatePreview = {
+        ...candidatePreview,
+        barcode: downsampleBarcode(candidatePreview.barcode, barcodeSteps[i]),
+      };
+    }
+    const nextEvent: AnalysisJobEvent = { ...event, preview: candidatePreview };
+    if (Buffer.byteLength(JSON.stringify(nextEvent), 'utf8') <= MAX_EVENT_BYTES) {
+      return nextEvent;
+    }
+
+    if (candidatePreview.spikes && candidatePreview.spikes.length > spikeSteps[i]) {
+      candidatePreview = {
+        ...candidatePreview,
+        spikes: downsampleSpikes(candidatePreview.spikes, spikeSteps[i]),
+      };
+    }
+    const nextEvent2: AnalysisJobEvent = { ...event, preview: candidatePreview };
+    if (Buffer.byteLength(JSON.stringify(nextEvent2), 'utf8') <= MAX_EVENT_BYTES) {
+      return nextEvent2;
     }
   }
+
+  // Last resort: drop barcode from this event if still too large
+  const trimmed: AnalysisJobPreview = { ...candidatePreview };
+  delete trimmed.barcode;
+  return { ...event, preview: trimmed };
+}
+
+function classifyAnalysisError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = (err as NodeJS.ErrnoException)?.code;
+  if (code === 'ENOENT' && /ffmpeg|ffprobe/i.test(message)) {
+    return 'FFMPEG_MISSING';
+  }
+  if (/transnetv2\.onnx|download/i.test(message)) {
+    return 'MODEL_DOWNLOAD_FAILED';
+  }
+  if (/ffprobe|no video stream|video metadata is invalid|zero video frames/i.test(message)) {
+    return 'VIDEO_UNAVAILABLE';
+  }
+  return 'ANALYSIS_FAILED';
 }
 
 export function getJobEvent(jobId: string): AnalysisJobEvent | null {
-  return jobs.get(jobId)?.latestEvent ?? null;
+  return jobQueue.getJobEvent(jobId);
+}
+
+export function listJobs(): AnalysisJobEvent[] {
+  return jobQueue.listJobs();
 }
 
 export function subscribeToJob(jobId: string, listener: JobEventListener): (() => void) | null {
-  const job = jobs.get(jobId);
-  if (!job) return null;
-
-  job.listeners.add(listener);
-  // Immediately replay latest state so late-connecting SSE clients never miss updates
-  try {
-    listener(job.latestEvent);
-  } catch {
-    // Ignore listener error
-  }
-
-  return () => {
-    job.listeners.delete(listener);
-  };
+  return jobQueue.subscribeToJob(jobId, listener);
 }
 
-function publishJobEvent(jobId: string, event: AnalysisJobEvent): void {
-  const job = jobs.get(jobId);
-  if (!job) return;
-  job.latestEvent = event;
-  if (event.stage === 'done' || event.stage === 'error') {
-    job.finishedAt = Date.now();
-  }
-  for (const listener of job.listeners) {
-    try {
-      listener(event);
-    } catch {
-      // Ignore broken client stream listener
-    }
-  }
+export function subscribeAllJobs(
+  listener: JobEventListener,
+  options?: { replay?: boolean },
+): () => void {
+  return jobQueue.subscribeAllJobs(listener, options);
+}
+
+export function cancelJob(jobId: string): Promise<CancelJobResult> {
+  return jobQueue.cancelJob(jobId);
+}
+
+export function dismissJob(jobId: string): DismissJobResult {
+  return jobQueue.dismissJob(jobId);
 }
 
 export interface AnalyzeVideoOptions {
@@ -87,7 +172,9 @@ export interface AnalyzeVideoOptions {
   title?: string;
   analysisId?: string;
   jobId?: string;
+  signal?: AbortSignal;
   onEvent?: JobEventListener;
+  managedByQueue?: boolean;
 }
 
 export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<AnalysisDetail> {
@@ -98,26 +185,94 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
     options.title?.trim() ||
     path.basename(resolvedPath, path.extname(resolvedPath)) ||
     'Untitled Trailer';
+  const signal = options.signal;
 
+  const startedAt = Date.now();
   let lastProgress = 0;
+  let lastEmitAt = 0;
+  let lastEmittedStage: AnalysisJobStage | null = null;
+  let inferenceStartedAt = 0;
+
+  const preview: AnalysisJobPreview = {};
+  let hasPreviewData = false;
+
+  const estimateEtaSec = (
+    stage: AnalysisJobStage,
+    clampedProgress: number,
+    stageFraction?: number,
+  ): number | undefined => {
+    if (
+      stage === 'queued' ||
+      stage === 'done' ||
+      stage === 'error' ||
+      stage === 'cancelled'
+    ) {
+      return undefined;
+    }
+
+    if (stage === 'inference' && inferenceStartedAt > 0 && stageFraction !== undefined && stageFraction > 0.05) {
+      const stageElapsedSec = (Date.now() - inferenceStartedAt) / 1000;
+      if (stageElapsedSec >= 0.3) {
+        const estimatedInferenceTotal = stageElapsedSec / stageFraction;
+        const inferenceRemaining = Math.max(0, estimatedInferenceTotal - stageElapsedSec);
+        // Post-inference stages (audio + sprites + saving) are roughly 25% of inference time
+        return Math.max(1, Math.round(inferenceRemaining + estimatedInferenceTotal * 0.25));
+      }
+    }
+
+    const elapsedSec = (Date.now() - startedAt) / 1000;
+    if (clampedProgress >= 4 && clampedProgress < 100 && elapsedSec >= 0.3) {
+      return Math.max(1, Math.round((elapsedSec * (100 - clampedProgress)) / clampedProgress));
+    }
+    return undefined;
+  };
 
   const emit = (
     stage: AnalysisJobStage,
     progress: number,
     message: string,
-    extra?: { analysisId?: string; error?: string },
+    extra?: {
+      messageKey?: string;
+      params?: Record<string, string | number>;
+      analysisId?: string;
+      error?: string;
+      errorCode?: string;
+      force?: boolean;
+      stageFraction?: number;
+    },
   ) => {
     const clampedProgress = Math.max(0, Math.min(100, Math.round(progress)));
     lastProgress = clampedProgress;
-    const event: AnalysisJobEvent = {
+
+    const now = Date.now();
+    const isTerminal = stage === 'done' || stage === 'error' || stage === 'cancelled';
+    const stageChanged = stage !== lastEmittedStage;
+
+    if (!extra?.force && !isTerminal && !stageChanged && now - lastEmitAt < STREAM_THROTTLE_MS) {
+      return;
+    }
+
+    lastEmitAt = now;
+    lastEmittedStage = stage;
+
+    const etaSec = estimateEtaSec(stage, clampedProgress, extra?.stageFraction);
+    const rawEvent: AnalysisJobEvent = {
       jobId,
       stage,
       progress: clampedProgress,
       message,
-      ...extra,
+      messageKey: extra?.messageKey ?? `jobs.stage.${stage}`,
+      params: extra?.params,
+      title,
+      etaSec,
+      analysisId: extra?.analysisId,
+      error: extra?.error,
+      errorCode: extra?.errorCode,
+      preview: hasPreviewData ? { ...preview } : undefined,
     };
-    publishJobEvent(jobId, event);
-    options.onEvent?.(event);
+
+    const fittedEvent = fitEventToByteBudget(rawEvent);
+    options.onEvent?.(fittedEvent);
   };
 
   const analysisDir = getAnalysisDir(analysisId);
@@ -126,55 +281,159 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
   let savedToDb = false;
 
   try {
-    emit('probing', 2, 'Inspecting video streams and timing...');
-    const probe = await probeVideo(resolvedPath);
+    if (signal?.aborted) {
+      throw createAbortError(signal.reason);
+    }
+
+    emit('probing', 2, 'Inspecting video streams and timing...', {
+      messageKey: 'jobs.stage.probing',
+      force: true,
+    });
+    const probe = await probeVideo(resolvedPath, signal);
     if (probe.durationSec <= 0 || probe.width <= 0 || probe.height <= 0) {
       throw new Error('Video metadata is invalid or unreadable');
     }
 
-    emit('model', 6, 'Checking TransNetV2 ONNX model...');
-    const modelPath = await ensureModel((pct, msg) => {
-      emit('model', 6 + pct * 0.09, msg);
+    // Extract cover immediately after probing so preview.coverUrl works right away
+    let coverTimestampSec: number | undefined;
+    try {
+      coverTimestampSec = await extractCoverImage(
+        resolvedPath,
+        probe.durationSec,
+        coverPath,
+        signal,
+      );
+      preview.coverUrl = `/api/analyses/${analysisId}/cover`;
+    } catch (coverErr) {
+      if (isAbortError(coverErr) || signal?.aborted) {
+        throw coverErr;
+      }
+      // Non-fatal: generateSpriteSheet will retry cover extraction later
+    }
+
+    preview.durationSec = Math.round(probe.durationSec * 1000) / 1000;
+    preview.fps = Math.round(probe.fps * 1000) / 1000;
+    preview.width = probe.width;
+    preview.height = probe.height;
+    hasPreviewData = true;
+
+    emit('probing', 5, 'Video metadata ready', {
+      messageKey: 'jobs.stage.probing',
+      force: true,
     });
 
-    emit('decoding', 15, 'Decoding 48×27 RGB frames & computing color barcode...');
+    emit('model', 6, 'Checking TransNetV2 ONNX model...', {
+      messageKey: 'jobs.stage.model',
+      params: { pct: 0 },
+      force: true,
+    });
+    const modelPath = await ensureModel(
+      (pct, msg) => {
+        emit('model', 6 + pct * 0.04, msg, {
+          messageKey: 'jobs.stage.model',
+          params: { pct: Math.round(pct) },
+          force: pct >= 100,
+        });
+      },
+      signal,
+    );
+
+    emit('decoding', 10, 'Decoding 48×27 RGB frames & computing color barcode...', {
+      messageKey: 'jobs.stage.decoding',
+      params: { pct: 0, frames: 0 },
+      force: true,
+    });
     const { framesBuffer, totalFrames, barcode } = await extractLowResFramesAndBarcode(
       resolvedPath,
       probe.durationSec,
       320,
-      (p) => {
-        emit('decoding', 15 + p * 20, `Decoding frames (${Math.round(p * 100)}%)...`);
+      (update) => {
+        preview.barcode = update.barcode;
+        hasPreviewData = true;
+        const pct = Math.round(update.progress * 100);
+        emit('decoding', 10 + update.progress * 20, `Decoding frames (${pct}%)...`, {
+          messageKey: 'jobs.stage.decoding',
+          params: { pct, frames: update.framesProcessed },
+          force: update.progress >= 1,
+        });
       },
       probe.totalFramesEstimate,
+      signal,
     );
 
     if (totalFrames <= 0) {
       throw new Error('Decoded zero video frames');
     }
 
-    emit('inference', 35, `Running TransNetV2 inference on ${totalFrames} frames...`);
+    inferenceStartedAt = Date.now();
+    emit('inference', 30, `Running TransNetV2 inference on ${totalFrames} frames...`, {
+      messageKey: 'jobs.stage.inference',
+      params: { pct: 0, frames: 0, totalFrames, cuts: 0 },
+      force: true,
+    });
     const predictions = await predictCutProbabilities(
       framesBuffer,
       totalFrames,
-      (p) => {
-        emit('inference', 35 + p * 37, `Running TransNetV2 inference (${Math.round(p * 100)}%)...`);
+      (update) => {
+        preview.spikes = update.spikes;
+        preview.cutsSoFar = update.cutsSoFar;
+        hasPreviewData = true;
+        const pct = Math.round(update.progress * 100);
+        emit('inference', 30 + update.progress * 48, `Running TransNetV2 inference (${pct}%)...`, {
+          messageKey: 'jobs.stage.inference',
+          params: {
+            pct,
+            frames: update.framesProcessed,
+            totalFrames: update.totalFrames,
+            cuts: update.cutsSoFar,
+          },
+          stageFraction: update.progress,
+          force: update.progress >= 1,
+        });
       },
       modelPath,
+      signal,
     );
 
-    emit('audio', 73, probe.hasAudio ? 'Extracting audio RMS energy envelope...' : 'No audio stream detected');
-    const audio = await extractAudioEnvelope(resolvedPath, probe.durationSec, probe.hasAudio, 700);
+    emit(
+      'audio',
+      78,
+      probe.hasAudio ? 'Extracting audio RMS energy envelope...' : 'No audio stream detected',
+      {
+        messageKey: 'jobs.stage.audio',
+        force: true,
+      },
+    );
+    const audio = await extractAudioEnvelope(
+      resolvedPath,
+      probe.durationSec,
+      probe.hasAudio,
+      700,
+      signal,
+    );
 
-    emit('sprites', 83, 'Generating dense WebP storyboard sprite sheet...');
-    const { sprite, coverTimestampSec } = await generateSpriteSheet(
+    emit('sprites', 84, 'Generating dense WebP storyboard sprite sheet...', {
+      messageKey: 'jobs.stage.sprites',
+      force: true,
+    });
+    const { sprite, coverTimestampSec: finalCoverTimestampSec } = await generateSpriteSheet(
       resolvedPath,
       probe.durationSec,
       spritePath,
       coverPath,
       analysisId,
+      signal,
+      coverTimestampSec,
     );
 
-    emit('saving', 96, 'Computing shot pacing metrics & saving to SQLite...');
+    if (signal?.aborted) {
+      throw createAbortError(signal.reason);
+    }
+
+    emit('saving', 96, 'Computing shot pacing metrics & saving to SQLite...', {
+      messageKey: 'jobs.stage.saving',
+      force: true,
+    });
     const effectiveFps = probe.fps > 0 ? probe.fps : 30;
     const effectiveDurationSec =
       probe.durationSec > 0 ? probe.durationSec : totalFrames / effectiveFps;
@@ -201,7 +460,7 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
       shotCount: metrics.shotCount,
       asl: metrics.asl,
       cpm: metrics.cpm,
-      coverTimestampSec,
+      coverTimestampSec: finalCoverTimestampSec,
       hasAudio: audio.hasAudio,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -217,14 +476,36 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
     const saved = insertAnalysis(detail);
     savedToDb = true;
 
-    emit('done', 100, 'Analysis complete', { analysisId: saved.id });
+    emit('done', 100, 'Analysis complete', {
+      messageKey: 'jobs.stage.done',
+      params: { shots: saved.shotCount },
+      analysisId: saved.id,
+      force: true,
+    });
     return saved;
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
     if (!savedToDb) {
       await fsp.rm(analysisDir, { recursive: true, force: true }).catch(() => undefined);
     }
-    emit('error', lastProgress, message, { error: message });
+
+    if (signal?.aborted || isAbortError(err)) {
+      if (!options.managedByQueue) {
+        emit('cancelled', lastProgress, 'Analysis cancelled', {
+          messageKey: 'jobs.stage.cancelled',
+          force: true,
+        });
+      }
+      throw isAbortError(err) ? err : createAbortError(signal?.reason);
+    }
+
+    const message = err instanceof Error ? err.message : String(err);
+    const errorCode = classifyAnalysisError(err);
+    emit('error', lastProgress, message, {
+      messageKey: 'jobs.stage.error',
+      error: message,
+      errorCode,
+      force: true,
+    });
     throw err;
   }
 }
@@ -235,26 +516,35 @@ export function startAnalysisJob(options: {
   title?: string;
   analysisId?: string;
 }): string {
-  cleanupExpiredJobs();
-  const jobId = crypto.randomUUID();
-  const initialEvent: AnalysisJobEvent = {
-    jobId,
-    stage: 'queued',
-    progress: 0,
-    message: 'Queued for analysis...',
-  };
+  const analysisId = options.analysisId ?? crypto.randomUUID();
+  const resolvedPath = path.resolve(options.filePath);
+  const title =
+    options.title?.trim() ||
+    path.basename(resolvedPath, path.extname(resolvedPath)) ||
+    'Untitled Trailer';
+  const analysisDir = getAnalysisDir(analysisId);
 
-  jobs.set(jobId, {
-    latestEvent: initialEvent,
-    listeners: new Set(),
+  return jobQueue.enqueue({
+    analysisId,
+    title,
+    sourceType: options.sourceType,
+    cleanup: async () => {
+      await fsp.rm(analysisDir, { recursive: true, force: true }).catch(() => undefined);
+    },
+    run: async (ctx) => {
+      await analyzeVideo({
+        filePath: resolvedPath,
+        sourceType: options.sourceType,
+        title,
+        analysisId,
+        jobId: ctx.jobId,
+        signal: ctx.signal,
+        managedByQueue: true,
+        onEvent: (event) => {
+          const { jobId: _jobId, createdAt: _c, updatedAt: _u, ...rest } = event;
+          ctx.emit(rest);
+        },
+      });
+    },
   });
-
-  void analyzeVideo({
-    ...options,
-    jobId,
-  }).catch(() => {
-    // Error already emitted via job event stream
-  });
-
-  return jobId;
 }

@@ -1,0 +1,27 @@
+{
+  "play": "播放",
+  "pause": "暂停",
+  "prevCut": "上一切点",
+  "nextCut": "下一切点",
+  "stepBack": "后退 1 帧",
+  "stepForward": "前进 1 帧",
+  "loopShot": "循环当前镜头",
+  "toggleCut": "添加 / 删除切点",
+  "addCut": "添加切点",
+  "removeCut": "删除切点",
+  "speed": "倍速",
+  "volume": "音量",
+  "mute": "静音",
+  "unmute": "取消静音",
+  "miniPlayer": "迷你播放器",
+  "closeMiniPlayer": "隐藏迷你播放器",
+  "restoreMiniPlayer": "显示迷你播放器",
+  "displayMode": {
+    "tc": "时间码",
+    "frames": "帧号",
+    "seconds": "秒数",
+    "cycleHint": "点击切换时间显示模式"
+  },
+  "hudShot": "镜头 {{current}} / {{total}}",
+  "videoUnavailable": "视频文件不可用"
+}

@@ -1,0 +1,18 @@
+{
+  "MISSING_FILE": "No video file was provided.",
+  "INVALID_JSON": "Invalid request payload.",
+  "MISSING_PATH": "Please enter a local video file path.",
+  "NOT_A_FILE": "The specified path is not a file.",
+  "FILE_NOT_FOUND": "Video file not found on disk.",
+  "ANALYSIS_NOT_FOUND": "Analysis record not found.",
+  "JOB_NOT_FOUND": "Analysis job not found.",
+  "VIDEO_UNAVAILABLE": "Source video is no longer available.",
+  "SPRITE_NOT_FOUND": "Thumbnail sprite sheet not found.",
+  "COVER_NOT_FOUND": "Cover image not found.",
+  "FRAME_EXTRACT_FAILED": "Failed to extract video frame.",
+  "MODEL_DOWNLOAD_FAILED": "Failed to download TransNetV2 model.",
+  "UPLOAD_FAILED": "Video upload failed.",
+  "FFMPEG_MISSING": "FFmpeg is required but was not found.",
+  "NETWORK_ERROR": "Network error. Check that the local server is running.",
+  "UNKNOWN": "An unexpected error occurred."
+}

@@ -1,0 +1,42 @@
+/* CutScope v0.2 Design Tokens — Tailwind v4 @theme */
+
+@theme {
+  /* Surfaces (darkest to lightest) */
+  --color-app: #0B0C0F;
+  --color-surface-1: #121317;
+  --color-surface-2: #191A1F;
+  --color-surface-3: #22242A;
+  --color-line: rgb(255 255 255 / 0.06);
+  --color-line-strong: rgb(255 255 255 / 0.10);
+
+  /* Foreground */
+  --color-fg-1: #EDEEF0;
+  --color-fg-2: #A1A4AC;
+  --color-fg-3: #6C707A;
+  --color-fg-disabled: #4A4D55;
+
+  /* Semantic (single responsibility per color) */
+  --color-accent: #6E77FF;
+  --color-accent-hover: #858DFF;
+  --color-accent-soft: rgb(110 119 255 / 0.14);
+  --color-playhead: #FFB224;
+  --color-cut: #F2555A;
+  --color-success: #3DD68C;
+  --color-warning: #F5A524;
+
+  /* Data Visualization */
+  --color-viz-pacing: #A9AFFF;
+  --color-viz-audio: #2CC9B5;
+  --color-viz-detect: #F2555A;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Typography */
+  --font-sans: "Geist Variable", "PingFang SC", "HarmonyOS Sans SC", "MiSans",
+    "Microsoft YaHei UI", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono",
+    SFMono-Regular, Menlo, Consolas, monospace;
+}

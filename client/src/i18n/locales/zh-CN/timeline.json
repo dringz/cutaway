@@ -1,0 +1,41 @@
+{
+  "presets": {
+    "label": "焦点",
+    "overview": "概览",
+    "pacing": "节奏",
+    "review": "检测校对",
+    "all": "全部",
+    "custom": "自定义"
+  },
+  "lanes": {
+    "ruler": "时间标尺",
+    "shots": "镜头",
+    "pacing": "节奏",
+    "audio": "音频",
+    "detection": "检测",
+    "color": "色彩",
+    "toggleVisibility": "切换{{lane}}轨可见性"
+  },
+  "metric": {
+    "cpm": "CPM",
+    "asl": "滚动平均镜头时长",
+    "aslShort": "ASL"
+  },
+  "window": "窗口 {{sec}} 秒",
+  "windowLabel": "节奏窗口",
+  "zoomIn": "放大",
+  "zoomOut": "缩小",
+  "fit": "适应",
+  "threshold": "阈值",
+  "thresholdValue": "阈值 {{value}}",
+  "manualCut": "手动切点",
+  "removeCut": "删除切点",
+  "hover": {
+    "shot": "镜头 #{{index}}",
+    "cpm": "{{value}} CPM",
+    "rollingAsl": "{{value}} 秒 ASL",
+    "audioRms": "音频 {{value}}%",
+    "confidence": "置信度 {{value}}",
+    "duration": "{{value}} 秒"
+  }
+}
