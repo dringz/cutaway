@@ -1,22 +1,23 @@
-# CutScope
+# Cutaway
 
-A local studio workbench for analyzing game trailer editing structure, pacing rhythm, audio energy, and visual composition — powered by lightweight Node.js + ONNX TransNetV2 inference and FFmpeg.
+A local desktop & web studio workbench for analyzing trailer editing structure, pacing rhythm, audio energy, and visual composition — powered by lightweight Node.js + ONNX TransNetV2 inference, FFmpeg, and Electron.
 
 ## Features
 
-- **Lightweight Single-Stack TransNetV2 Inference**: Runs `transnetv2.onnx` (~30 MB) directly in Node.js via `onnxruntime-node` + local `ffmpeg` — no Python, PyTorch, or TensorFlow runtime required.
+- **Lightweight Single-Stack TransNetV2 Inference**: Runs `transnetv2.onnx` (~30 MB) directly in Node.js via `onnxruntime-node` + `ffmpeg` — no Python, PyTorch, or TensorFlow runtime required.
 - **Zero-Re-Inference Live Editing & Full Undo/Redo**: Stores full per-frame cut probabilities in SQLite (`node:sqlite`). Adjust detection threshold, minimum shot duration, notes, or manual cuts with gesture-merged Undo/Redo (`Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z`) — including undoable soft-delete for Library analyses.
 - **Multi-Lane Canvas Timeline**: Dedicated, resizable lanes (`Ruler`, `Shots`, `Pacing`, `Audio`, `Detection`, `Color Barcode`) with Focus Presets (`Overview`, `Pacing`, `Detection Review`, `All`, `Custom`), LOD shot labels, viewport virtualization, and an isolated amber playhead layer so playback stays silky smooth.
 - **Zero-Flicker Studio Workbench**: Single permanent `<video>` layout tree preserves playback & timecode seamlessly across `Workbench` / `Storyboard` (with draggable floating mini-player) / `Monitor` modes, paired with LRU-cached Stale-While-Revalidate analysis switching.
+- **Library, Groups & Desktop Shell**: Full-page Library view with groups, marquee selection, and pacing spark charts, plus an Electron desktop shell with immersive titlebars, native dialogs, 8 themes, and a dedicated Settings page.
 - **Desktop-Class Menus & Command System**: Unified command registry powering the TopBar App Menubar, custom context menus on every workspace region, searchable Shortcuts Dialog (`?`), `Ctrl/⌘+K` Command Palette, and CSV/JSON shot-list export.
-- **Background Job Queue & Live Previews**: Non-blocking multi-file import with FIFO server queue (`CUTSCOPE_JOB_CONCURRENCY`), instant cancellation & cleanup, global SSE streaming, and live-developing color barcode + real-time TransNetV2 confidence spikes while analyzing.
+- **Background Job Queue & Live Previews**: Non-blocking multi-file import with worker-backed FIFO server queue (`CUTAWAY_JOB_CONCURRENCY`), instant cancellation & cleanup, global SSE streaming, and live-developing color barcode + real-time TransNetV2 confidence spikes while analyzing.
 - **Bilingual UI & Density Control**: Built-in English & 简体中文 (`i18next` + `Intl` formatting), self-hosted Geist Sans / Geist Mono typography, and `Comfortable` / `Compact` density modes.
 
 ## Prerequisites
 
 - **Node.js 24+** (uses built-in `node:sqlite`)
 - **pnpm 9+**
-- **FFmpeg & FFprobe** available on `PATH` (with `libwebp` support)
+- **FFmpeg & FFprobe**: Bundled via `ffmpeg-static` / `ffprobe-static` (or override with `FFMPEG_PATH` / `FFPROBE_PATH` or system `PATH` with `libwebp` support)
 
 ## Quickstart
 
@@ -28,19 +29,28 @@ pnpm install
 #    Supports HF_ENDPOINT override and automatic fallback to hf-mirror.com
 pnpm setup:model
 
-# 3. Start development servers (Hono API on :3179 + Vite client on :5173)
+# 3. Start web development servers (Hono API on :3179 + Vite client on :5173)
 pnpm dev
+
+# Or launch the Electron desktop app in dev mode
+pnpm dev:electron
 ```
 
-Open `http://localhost:5173` in your browser, click **+ Analyze Trailer**, and import a video file or paste a local file path.
+Open `http://localhost:5173` in your browser (or use the Electron window), click **+ Analyze Trailer**, and import a video file or paste a local file path.
 
-### Production Build & Run
+### Production Build & Packaging
 
 ```bash
+# Build & run local web server
 pnpm build && pnpm start
+
+# Package desktop installers (Windows / macOS / Linux)
+pnpm dist:win
+pnpm dist:mac
+pnpm dist:linux
 ```
 
-Serves both API and built UI from `http://127.0.0.1:3179` (configurable via `PORT` and `HOST`).
+`pnpm start` serves both API and built UI from `http://127.0.0.1:3179` (configurable via `PORT`, `HOST`, and `CUTAWAY_DATA_DIR`).
 
 ### Typecheck & Tests
 
@@ -81,6 +91,7 @@ The test suite includes unit tests for the shared analytics engine (`shared/anal
 ## Project Structure
 
 - `shared/` — Shared TypeScript types and deterministic cut/metric/pacing engine (`types.ts`, `analytics.ts`)
-- `server/` — Hono REST/SSE/Range server, `node:sqlite` DB, FFmpeg/FFprobe pipeline, and TransNetV2 ONNX inference
+- `server/` — Hono REST/SSE/Range server, `node:sqlite` DB, worker-backed FFmpeg/FFprobe pipeline, and TransNetV2 ONNX inference
 - `client/` — React 19 + Vite + Tailwind v4 + Radix UI studio workbench
-- `scripts/` — CLI utilities (`setup-model.ts`)
+- `electron/` — Electron desktop main process, preload bridge, native titlebar/dialogs, and packaged server lifecycle
+- `scripts/` — CLI and build utilities (`setup-model.ts`, `generate-icons.mjs`, `electron-after-pack.mjs`)
