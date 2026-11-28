@@ -10,7 +10,8 @@ export type AnalysisJobStage =
   | 'sprites'
   | 'saving'
   | 'done'
-  | 'error';
+  | 'error'
+  | 'cancelled';
 
 export interface CutDetectionConfig {
   threshold: number;
@@ -116,13 +117,33 @@ export type AnalysisDetail = AnalysisSummary & {
   sprite: SpriteManifest;
 };
 
+export interface AnalysisJobPreview {
+  coverUrl?: string;
+  durationSec?: number;
+  fps?: number;
+  width?: number;
+  height?: number;
+  barcode?: ColorBarcodeBin[];
+  spikes?: number[];
+  cutsSoFar?: number;
+}
+
 export interface AnalysisJobEvent {
   jobId: string;
   stage: AnalysisJobStage;
   progress: number;
   message: string;
+  messageKey?: string;
+  params?: Record<string, string | number>;
+  title?: string;
+  queuePosition?: number;
+  etaSec?: number;
   analysisId?: string;
   error?: string;
+  errorCode?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  preview?: AnalysisJobPreview;
 }
 
 export interface ModelStatus {
@@ -134,9 +155,22 @@ export interface ModelStatus {
   error?: string;
 }
 
+export interface AnalysisDoc {
+  title: string;
+  config: CutDetectionConfig;
+  manualEdits: ManualCutEdits;
+  notes: Record<string, string>;
+}
+
 export interface UpdateAnalysisPatch {
   title?: string;
   config?: Partial<CutDetectionConfig>;
   manualEdits?: ManualCutEdits;
   notes?: Record<string, string>;
+}
+
+export interface ApiErrorResponse {
+  error: string;
+  code?: string;
+  params?: Record<string, string | number>;
 }
