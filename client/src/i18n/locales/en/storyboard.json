@@ -4,7 +4,7 @@
     "label": "Preview",
     "midpoint": "Midpoint",
     "start": "Start",
-    "scrub": "Hover scrub"
+    "scrub": "Hover preview"
   },
   "density": {
     "label": "Card size",
@@ -12,7 +12,8 @@
     "normal": "Medium",
     "large": "Large"
   },
-  "colorByDuration": "Color by duration",
+  "colorByDuration": "Duration comparison bar",
+  "durationBarTooltip": "{{duration}} / {{max}} ({{pct}}% of longest shot)",
   "noNote": "Add note…",
   "editNote": "Edit note",
   "hasNote": "Has note",

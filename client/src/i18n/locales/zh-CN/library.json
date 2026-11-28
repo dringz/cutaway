@@ -3,14 +3,17 @@
   "searchPlaceholder": "筛选分析…",
   "empty": "暂无分析",
   "emptySearch": "没有匹配的分析",
+  "emptySearchHint": "尝试调整搜索关键词或切换编组。",
   "emptyHint": "导入视频或将文件拖入窗口即可开始分析。",
+  "clearFilter": "显示全部视频",
   "sort": {
     "label": "排序",
     "newest": "最新优先",
     "oldest": "最早优先",
     "title": "按标题",
     "duration": "按时长",
-    "asl": "按平均镜头时长"
+    "asl": "按平均镜头时长",
+    "shots": "按镜头数"
   },
   "itemMeta": "{{duration}} · ASL {{asl}} 秒",
   "tooltipMeta": "{{shots}} 个镜头 · 创建于 {{date}}",
@@ -19,5 +22,81 @@
   "delete": "删除",
   "rename": "重命名",
   "importAction": "导入视频",
-  "processingSection": "处理中"
+  "processingSection": "处理中",
+  "groups": {
+    "all": "全部",
+    "ungrouped": "未分组",
+    "moveToGroup": "移至编组",
+    "removeFromGroup": "移出编组",
+    "noGroups": "暂无编组",
+    "newGroup": "新建编组",
+    "newGroupWithSelected": "从所选新建编组",
+    "renameGroup": "重命名编组",
+    "deleteGroup": "删除编组",
+    "placeholder": "输入编组名称…",
+    "create": "创建",
+    "emptyGroup": "该编组暂无视频",
+    "emptyGroupHint": "可将视频拖放到编组标签上，或通过右键菜单整理。",
+    "colorLabel": "标记颜色",
+    "noColor": "默认",
+    "newGroupDialogDesc": "创建新编组并将已选的 {{count}} 个视频移入其中。"
+  },
+  "view": {
+    "grid": "网格视图",
+    "list": "列表视图",
+    "toggleInspector": "切换检查器"
+  },
+  "batch": {
+    "selectedCount": "已选 {{count}} 项",
+    "deleteSelected": "删除所选",
+    "clearSelection": "取消选择",
+    "draggingCount": "{{count}} 个视频"
+  },
+  "columns": {
+    "title": "标题",
+    "group": "编组",
+    "duration": "时长",
+    "shots": "镜头数",
+    "asl": "ASL",
+    "cpm": "CPM",
+    "resolution": "分辨率",
+    "added": "添加时间"
+  },
+  "card": {
+    "shotsMeta": "{{shots}} 镜头",
+    "aslMeta": "ASL {{asl}}s",
+    "localSource": "本地路径",
+    "uploadSource": "已上传副本",
+    "openInWorkspace": "在工作区中打开"
+  },
+  "context": {
+    "openInWorkspace": "在工作区中打开",
+    "deleteSelected": "删除所选 {{count}} 项"
+  },
+  "inspector": {
+    "title": "检查器",
+    "openInWorkspace": "在工作区中打开",
+    "group": "编组",
+    "pacingRhythm": "剪辑节奏曲线",
+    "pacingAvg": "均值 {{value}}",
+    "pacingPeak": "峰值 {{value}}",
+    "pacingTooltip": "{{time}} · {{cpm}} CPM · ASL {{asl}}s",
+    "colorSignature": "色彩条码",
+    "shotDistribution": "时长分布",
+    "technicalSpecs": "技术规格",
+    "sourceType": "来源",
+    "addedDate": "添加时间",
+    "loadingMetrics": "正在加载节奏数据…",
+    "noPacingData": "镜头数不足，暂无节奏曲线",
+    "multiSelectedTitle": "已选择 {{count}} 个视频",
+    "totalDuration": "总时长",
+    "totalShots": "总镜头数",
+    "avgAsl": "平均 ASL",
+    "avgCpm": "平均 CPM",
+    "batchActions": "批量操作",
+    "overviewTitle": "素材库概览",
+    "totalVideos": "视频总数",
+    "totalGroups": "编组数",
+    "overviewHint": "单击视频预览剪辑节奏曲线，拖选空白区域可框选多个视频。"
+  }
 }

@@ -23,5 +23,6 @@
     "cycleHint": "Click to switch time display"
   },
   "hudShot": "Shot {{current}} / {{total}}",
-  "videoUnavailable": "Video file unavailable"
+  "videoUnavailable": "Video file unavailable",
+  "analyzingBufferHint": "Background analysis active — playback may briefly buffer"
 }

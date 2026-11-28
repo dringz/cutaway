@@ -43,5 +43,6 @@
   "liveSpikesLabel": "切点置信度",
   "notificationDoneTitle": "分析完成",
   "notificationDoneBody": "《{{title}}》已完成分析。",
-  "openResult": "打开分析"
+  "openResult": "打开分析",
+  "backToWorkspace": "返回工作区"
 }

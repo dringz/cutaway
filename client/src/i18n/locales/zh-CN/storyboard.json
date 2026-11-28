@@ -4,7 +4,7 @@
     "label": "预览",
     "midpoint": "中点帧",
     "start": "起始帧",
-    "scrub": "悬停擦洗"
+    "scrub": "悬停预览"
   },
   "density": {
     "label": "卡片尺寸",
@@ -12,7 +12,8 @@
     "normal": "中",
     "large": "大"
   },
-  "colorByDuration": "按时长着色",
+  "colorByDuration": "时长比例条",
+  "durationBarTooltip": "{{duration}} / {{max}}（占最长镜头的 {{pct}}%）",
   "noNote": "添加备注…",
   "editNote": "编辑备注",
   "hasNote": "已有备注",

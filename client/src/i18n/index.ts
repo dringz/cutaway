@@ -11,6 +11,7 @@ import enInspector from './locales/en/inspector.json';
 import enImport from './locales/en/import.json';
 import enJobs from './locales/en/jobs.json';
 import enErrors from './locales/en/errors.json';
+import enSettings from './locales/en/settings.json';
 
 import zhCommon from './locales/zh-CN/common.json';
 import zhMenu from './locales/zh-CN/menu.json';
@@ -22,6 +23,7 @@ import zhInspector from './locales/zh-CN/inspector.json';
 import zhImport from './locales/zh-CN/import.json';
 import zhJobs from './locales/zh-CN/jobs.json';
 import zhErrors from './locales/zh-CN/errors.json';
+import zhSettings from './locales/zh-CN/settings.json';
 
 export type LanguagePreference = 'system' | 'en' | 'zh-CN';
 export type ResolvedLanguage = 'en' | 'zh-CN';
@@ -37,6 +39,7 @@ export const I18N_NAMESPACES = [
   'import',
   'jobs',
   'errors',
+  'settings',
 ] as const;
 
 export type I18nNamespace = (typeof I18N_NAMESPACES)[number];
@@ -53,6 +56,7 @@ export const resources = {
     import: enImport,
     jobs: enJobs,
     errors: enErrors,
+    settings: enSettings,
   },
   'zh-CN': {
     common: zhCommon,
@@ -65,6 +69,7 @@ export const resources = {
     import: zhImport,
     jobs: zhJobs,
     errors: zhErrors,
+    settings: zhSettings,
   },
 } as const;
 

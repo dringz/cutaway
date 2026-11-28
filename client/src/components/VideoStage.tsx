@@ -9,6 +9,7 @@ import {
   Download,
   Gauge,
   GripHorizontal,
+  Loader2,
   Pause,
   PictureInPicture2,
   Play,
@@ -28,6 +29,7 @@ import { getCoverUrl, getFrameUrl, getVideoUrl } from '@/lib/api';
 import { getSpriteFrameResponsiveStyle } from '@/lib/sprite';
 import { cn } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
+import { isJobActive, useJobsStore } from '@/state/jobsStore';
 import { findShotAtTime, usePlaybackStore } from '@/state/playbackStore';
 import { usePrefsStore } from '@/state/prefsStore';
 import {
@@ -630,6 +632,7 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   const setMiniPlayerDismissed = usePlaybackStore((s) => s.setMiniPlayerDismissed);
   const showInspector = usePrefsStore((s) => s.showInspector);
   const inspectorSize = usePrefsStore((s) => s.inspectorSize);
+  const hasActiveJob = useJobsStore((s) => Object.values(s.jobs).some(isJobActive));
 
   const localVideoRef = React.useRef<HTMLVideoElement | null>(null);
   const miniContainerRef = React.useRef<HTMLDivElement | null>(null);
@@ -644,7 +647,45 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   const [coverVisible, setCoverVisible] = React.useState(true);
   const [hudPointerActive, setHudPointerActive] = React.useState(false);
   const [hudHovered, setHudHovered] = React.useState(false);
+  const [showBufferHint, setShowBufferHint] = React.useState(false);
   const hudTimerRef = React.useRef<number | null>(null);
+  const bufferTimerRef = React.useRef<number | null>(null);
+  const hasActiveJobRef = React.useRef(hasActiveJob);
+  hasActiveJobRef.current = hasActiveJob;
+
+  const clearBufferHint = React.useCallback(() => {
+    if (bufferTimerRef.current !== null) {
+      window.clearTimeout(bufferTimerRef.current);
+      bufferTimerRef.current = null;
+    }
+    setShowBufferHint(false);
+  }, []);
+
+  const scheduleBufferHint = React.useCallback(() => {
+    if (!hasActiveJobRef.current) return;
+    if (bufferTimerRef.current !== null) return;
+    bufferTimerRef.current = window.setTimeout(() => {
+      bufferTimerRef.current = null;
+      if (Object.values(useJobsStore.getState().jobs).some(isJobActive)) {
+        setShowBufferHint(true);
+      }
+    }, 350);
+  }, []);
+
+  React.useEffect(() => {
+    if (!hasActiveJob) {
+      clearBufferHint();
+    }
+  }, [hasActiveJob, clearBufferHint]);
+
+  React.useEffect(() => {
+    return () => {
+      if (bufferTimerRef.current !== null) {
+        window.clearTimeout(bufferTimerRef.current);
+        bufferTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Mini-player drag state
   const dragRef = React.useRef<{
@@ -694,11 +735,12 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   React.useEffect(() => {
     setVideoError(null);
     setCoverVisible(true);
+    clearBufferHint();
     currentTimeRef.current = 0;
     wasPlayingRef.current = false;
     isRecoveringRef.current = false;
     loopShotRef.current = null;
-  }, [analysisId]);
+  }, [analysisId, clearBufferHint]);
 
   // Smooth requestAnimationFrame playhead sync + active shot loop enforcement
   React.useEffect(() => {
@@ -899,10 +941,12 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
               onPointerMove={!floatingMini ? bumpHudActivity : undefined}
               onPointerEnter={!floatingMini ? bumpHudActivity : undefined}
               className={cn(
-                'group relative flex w-full items-center justify-center overflow-hidden bg-stage',
+                'group relative flex w-full items-center justify-center overflow-hidden bg-stage cursor-always-pointer',
                 floatingMini ? 'aspect-video' : 'min-h-0 flex-1',
               )}
             >
@@ -912,18 +956,27 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
                 poster={coverUrl}
                 preload="auto"
                 playsInline
+                draggable={false}
+                onDragStart={(e) => e.preventDefault()}
                 onClick={togglePlayPause}
+                onWaiting={scheduleBufferHint}
+                onStalled={scheduleBufferHint}
+                onPlaying={clearBufferHint}
+                onCanPlay={clearBufferHint}
+                onSeeked={clearBufferHint}
                 onPlay={() => {
                   wasPlayingRef.current = true;
                   usePlaybackStore.getState().setIsPlaying(true);
                 }}
                 onPause={() => {
+                  clearBufferHint();
                   if (!isRecoveringRef.current) {
                     wasPlayingRef.current = false;
                     usePlaybackStore.getState().setIsPlaying(false);
                   }
                 }}
                 onEnded={() => {
+                  clearBufferHint();
                   const video = localVideoRef.current;
                   const playback = usePlaybackStore.getState();
                   if (playback.loopActiveShot && loopShotRef.current && video) {
@@ -988,12 +1041,13 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
                   }
                 }}
                 onError={() => {
+                  clearBufferHint();
                   setCoverVisible(false);
                   setVideoError(t('player:videoUnavailable'));
                   usePlaybackStore.getState().setIsPlaying(false);
                 }}
                 className={cn(
-                  'h-full w-full max-h-full max-w-full cursor-pointer object-contain',
+                  'h-full w-full max-h-full max-w-full cursor-pointer cursor-always-pointer object-contain',
                   videoError && 'opacity-0',
                 )}
               />
@@ -1004,11 +1058,24 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
                   src={coverUrl}
                   alt=""
                   aria-hidden="true"
+                  draggable={false}
                   className={cn(
                     'pointer-events-none absolute inset-0 h-full w-full object-contain transition-opacity duration-[120ms]',
                     coverVisible ? 'opacity-100' : 'opacity-0',
                   )}
                 />
+              )}
+
+              {/* Non-blocking buffering hint pill during active background analysis */}
+              {showBufferHint && hasActiveJob && !videoError && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="pointer-events-none absolute top-3 left-1/2 z-20 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong bg-menu-bg/90 px-3 py-1.5 text-[12px] text-fg-1 shadow-lg backdrop-blur-md"
+                >
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" strokeWidth={1.75} />
+                  <span className="truncate">{t('player:analyzingBufferHint')}</span>
+                </div>
               )}
 
               {/* Sprite fallback overlay if video streaming fails */}

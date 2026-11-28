@@ -119,7 +119,7 @@ export function JobProgressView({ jobId }: JobProgressViewProps): React.JSX.Elem
         <p className="text-[14px] text-fg-2">{t('jobs:emptyJobs')}</p>
         <Button variant="default" size="sm" onClick={() => setSelectedJobId(null)}>
           <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-          <span>{t('common:close')}</span>
+          <span>{t('jobs:backToWorkspace')}</span>
         </Button>
       </div>
     );
@@ -164,240 +164,239 @@ export function JobProgressView({ jobId }: JobProgressViewProps): React.JSX.Elem
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
-      {/* Top Header */}
-      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-6 py-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSelectedJobId(null)}
-            className="shrink-0"
-          >
-            <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-            <span>{t('common:close')}</span>
-          </Button>
-
-          <div className="relative h-[54px] w-[96px] shrink-0 overflow-hidden rounded-md bg-surface-2">
-            {coverUrl && !coverFailed ? (
-              <img
-                src={coverUrl}
-                alt={job.title}
-                onError={() => setCoverFailed(true)}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-fg-3">
-                <Film className="h-5 w-5" strokeWidth={1.75} />
+      <div className="flex flex-1 min-h-0 items-center justify-center overflow-y-auto p-6">
+        <div className="w-full max-w-[740px] space-y-5 rounded-lg border border-line bg-surface-2/40 p-6">
+          {/* Compact Header: Thumbnail + Title + Specs + Live Animated Cut Counter */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="relative h-[54px] w-[96px] shrink-0 overflow-hidden rounded-md bg-surface-2 ring-1 ring-line">
+                {coverUrl && !coverFailed ? (
+                  <img
+                    src={coverUrl}
+                    alt={job.title}
+                    onError={() => setCoverFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-fg-3">
+                    <Film className="h-5 w-5" strokeWidth={1.75} />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="min-w-0">
-            <h2 className="truncate text-[16px] font-semibold leading-snug text-fg-1">
-              {job.title}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-3 text-[12px] text-fg-2">
-              <span>{t('jobs:livePreviewTitle')}</span>
-              {specs.length > 0 && (
-                <span className="font-mono tabular-nums text-fg-3">
-                  {specs.join(' · ')}
-                </span>
-              )}
+              <div className="min-w-0">
+                <h2 className="truncate text-[16px] font-semibold leading-snug text-fg-1">
+                  {job.title}
+                </h2>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-fg-2">
+                  <span>{t('jobs:livePreviewTitle')}</span>
+                  {specs.length > 0 && (
+                    <span className="font-mono tabular-nums text-fg-3">
+                      {specs.join(' · ')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Live Animated Cut Counter */}
+            <div className="flex shrink-0 flex-col items-end">
+              <div className="font-mono text-[24px] font-semibold leading-none tabular-nums text-fg-1">
+                {animatedCuts}
+              </div>
+              <div className="mt-1 text-[12px] text-fg-2">
+                {t('jobs:cutsFound', { count: animatedCuts })}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Live Animated Cut Counter */}
-        <div className="flex shrink-0 flex-col items-end">
-          <div className="font-mono text-[24px] font-semibold leading-none tabular-nums text-fg-1">
-            {animatedCuts}
-          </div>
-          <div className="mt-1 text-[12px] text-fg-2">
-            {t('jobs:cutsFound', { count: animatedCuts })}
-          </div>
-        </div>
-      </div>
+          {/* Live Visualizations Block */}
+          <div className="space-y-4">
+            {/* Live Color Barcode */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="font-medium text-fg-2">{t('jobs:liveBarcodeLabel')}</span>
+                <span className="font-mono tabular-nums text-fg-3">
+                  {job.preview?.barcode?.length ? `${job.preview.barcode.length}` : '—'}
+                </span>
+              </div>
+              <LiveBarcode
+                bins={job.preview?.barcode}
+                progress={barcodeProgress}
+                height={44}
+                className="rounded-md"
+              />
+            </div>
 
-      {/* Middle Live Visualizations */}
-      <div className="flex flex-1 min-h-0 flex-col justify-center gap-6 overflow-y-auto px-6 py-6">
-        {/* Live Color Barcode */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="font-medium text-fg-2">{t('jobs:liveBarcodeLabel')}</span>
-            <span className="font-mono tabular-nums text-fg-3">
-              {job.preview?.barcode?.length ? `${job.preview.barcode.length}` : '—'}
-            </span>
+            {/* Live Detection Confidence Spikes */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="font-medium text-fg-2">{t('jobs:liveSpikesLabel')}</span>
+                <span className="font-mono tabular-nums text-fg-3">
+                  {DEFAULT_CUT_CONFIG.threshold.toFixed(2)}
+                </span>
+              </div>
+              <LiveSpikes
+                spikes={job.preview?.spikes}
+                progress={spikesProgress}
+                threshold={DEFAULT_CUT_CONFIG.threshold}
+                height={144}
+              />
+            </div>
           </div>
-          <LiveBarcode
-            bins={job.preview?.barcode}
-            progress={barcodeProgress}
-            height={48}
-            className="rounded-md"
-          />
-        </div>
 
-        {/* Live Detection Confidence Spikes */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="font-medium text-fg-2">{t('jobs:liveSpikesLabel')}</span>
-            <span className="font-mono tabular-nums text-fg-3">
-              {DEFAULT_CUT_CONFIG.threshold.toFixed(2)}
-            </span>
-          </div>
-          <LiveSpikes
-            spikes={job.preview?.spikes}
-            progress={spikesProgress}
-            threshold={DEFAULT_CUT_CONFIG.threshold}
-            height={148}
-          />
-        </div>
+          {/* Error / Done inline callouts */}
+          {job.stage === 'error' && (
+            <div className="flex items-start gap-3 rounded-md bg-cut/10 px-4 py-3 text-[13px] text-cut">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <div className="min-w-0 flex-1 break-words">{getJobErrorText(job, t)}</div>
+            </div>
+          )}
 
-        {/* Error / Done inline callouts */}
-        {job.stage === 'error' && (
-          <div className="flex items-start gap-3 rounded-md bg-cut/10 px-4 py-3 text-[13px] text-cut">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <div className="min-w-0 flex-1 break-words">{getJobErrorText(job, t)}</div>
-          </div>
-        )}
-
-        {job.stage === 'done' && job.analysisId && (
-          <div className="flex items-center justify-between gap-4 rounded-md bg-success/10 px-4 py-3">
-            <div className="flex items-center gap-2 text-[13px] font-medium text-success">
+          {job.stage === 'done' && job.analysisId && (
+            <div className="flex items-center gap-2 rounded-md bg-success/10 px-4 py-2.5 text-[13px] font-medium text-success">
               <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>{t('jobs:stage.done')}</span>
             </div>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                if (job.analysisId) {
-                  void selectAnalysis(job.analysisId);
-                }
-              }}
-            >
-              <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>{t('jobs:openResult')}</span>
-            </Button>
-          </div>
-        )}
-      </div>
+          )}
 
-      {/* Bottom Stage Stepper & Controls */}
-      <div className="shrink-0 space-y-4 border-t border-line px-6 py-4">
-        {/* Segmented Stage Stepper */}
-        <div className="grid grid-cols-6 gap-2">
-          {STEPPER_STAGES.map((step: StepperStage, idx: number) => {
-            const isComplete = activeStepIdx > idx || job.stage === 'done';
-            const isCurrent = activeStepIdx === idx && !terminal;
+          {/* Stage Stepper (6 steps) & Status Line */}
+          <div className="space-y-3">
+            <div className="grid grid-cols-6 gap-2">
+              {STEPPER_STAGES.map((step: StepperStage, idx: number) => {
+                const isComplete = activeStepIdx > idx || job.stage === 'done';
+                const isCurrent = activeStepIdx === idx && !terminal;
 
-            return (
-              <div key={step} className="space-y-1.5">
-                <div
-                  className={cn(
-                    'h-1.5 w-full overflow-hidden rounded-full bg-surface-3',
-                  )}
-                >
-                  <div
-                    className={cn(
-                      'h-full rounded-full transition-all duration-300',
-                      isComplete
-                        ? 'w-full bg-accent'
-                        : isCurrent
-                          ? 'w-2/3 bg-accent animate-pulse'
-                          : 'w-0 bg-transparent',
-                    )}
-                  />
-                </div>
-                <div className="flex items-center gap-1 text-[12px]">
-                  {isComplete ? (
-                    <Check className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} />
-                  ) : isCurrent ? (
-                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-accent" strokeWidth={2} />
-                  ) : null}
-                  <span
-                    className={cn(
-                      'truncate',
-                      isComplete || isCurrent ? 'font-medium text-fg-1' : 'text-fg-3',
-                    )}
-                  >
-                    {t(`jobs:stageSteps.${step}`)}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Status Summary & Actions */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3 text-[13px]">
-            <span className="font-medium text-fg-1">
-              {job.stage === 'queued' && job.queuePosition
-                ? t('jobs:queuedPosition', { position: job.queuePosition })
-                : t(`jobs:stage.${job.stage}`)}
-            </span>
-            <span className="font-mono tabular-nums text-fg-2">{progressPct}%</span>
-            {etaText && !terminal && (
-              <span className="text-[12px] tabular-nums text-fg-3">{etaText}</span>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {isRunning && (
-              <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="ghost" size="sm">
-                    <X className="h-4 w-4" strokeWidth={1.75} />
-                    <span>{t('jobs:cancel')}</span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-64 space-y-3 p-3">
-                  <div className="space-y-1">
-                    <div className="text-[13px] font-semibold text-fg-1">
-                      {t('jobs:cancelConfirmTitle')}
+                return (
+                  <div key={step} className="space-y-1.5">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+                      <div
+                        className={cn(
+                          'h-full rounded-full transition-all duration-300',
+                          isComplete
+                            ? 'w-full bg-accent'
+                            : isCurrent
+                              ? 'w-2/3 bg-accent animate-pulse'
+                              : 'w-0 bg-transparent',
+                        )}
+                      />
                     </div>
-                    <p className="text-[12px] leading-relaxed text-fg-2">
-                      {t('jobs:cancelConfirmDesc')}
-                    </p>
+                    <div className="flex items-center gap-1 text-[12px]">
+                      {isComplete ? (
+                        <Check className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} />
+                      ) : isCurrent ? (
+                        <Loader2 className="h-3 w-3 shrink-0 animate-spin text-accent" strokeWidth={2} />
+                      ) : null}
+                      <span
+                        className={cn(
+                          'truncate',
+                          isComplete || isCurrent ? 'font-medium text-fg-1' : 'text-fg-3',
+                        )}
+                      >
+                        {t(`jobs:stageSteps.${step}`)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-end gap-2">
-                    <Button variant="ghost" size="xs" onClick={() => setConfirmOpen(false)}>
-                      {t('jobs:keepRunning')}
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-[13px]">
+              <span className="font-medium text-fg-1">
+                {job.stage === 'queued' && job.queuePosition
+                  ? t('jobs:queuedPosition', { position: job.queuePosition })
+                  : t(`jobs:stage.${job.stage}`)}
+              </span>
+              <span className="font-mono tabular-nums text-fg-2">{progressPct}%</span>
+              {etaText && !terminal && (
+                <span className="text-[12px] tabular-nums text-fg-3">{etaText}</span>
+              )}
+            </div>
+          </div>
+
+          {/* Unified Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedJobId(null)}
+            >
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+              <span>{t('jobs:backToWorkspace')}</span>
+            </Button>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {isRunning && (
+                <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="sm">
+                      <X className="h-4 w-4" strokeWidth={1.75} />
+                      <span>{t('jobs:cancel')}</span>
                     </Button>
-                    <Button
-                      variant="danger"
-                      size="xs"
-                      onClick={() => {
-                        setConfirmOpen(false);
-                        void cancelJob(job.jobId);
-                      }}
-                    >
-                      {t('jobs:confirmCancel')}
-                    </Button>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            )}
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-64 space-y-3 p-3">
+                    <div className="space-y-1">
+                      <div className="text-[13px] font-semibold text-fg-1">
+                        {t('jobs:cancelConfirmTitle')}
+                      </div>
+                      <p className="text-[12px] leading-relaxed text-fg-2">
+                        {t('jobs:cancelConfirmDesc')}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button variant="ghost" size="xs" onClick={() => setConfirmOpen(false)}>
+                        {t('jobs:keepRunning')}
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="xs"
+                        onClick={() => {
+                          setConfirmOpen(false);
+                          void cancelJob(job.jobId);
+                        }}
+                      >
+                        {t('jobs:confirmCancel')}
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
 
-            {isImmediateCancel && (
-              <Button variant="ghost" size="sm" onClick={() => void cancelJob(job.jobId)}>
-                <X className="h-4 w-4" strokeWidth={1.75} />
-                <span>{t('jobs:cancel')}</span>
-              </Button>
-            )}
+              {isImmediateCancel && (
+                <Button variant="ghost" size="sm" onClick={() => void cancelJob(job.jobId)}>
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                  <span>{t('jobs:cancel')}</span>
+                </Button>
+              )}
 
-            {canRetry && (
-              <Button variant="default" size="sm" onClick={() => void retryJob(job.jobId)}>
-                <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{t('jobs:retry')}</span>
-              </Button>
-            )}
+              {canRetry && (
+                <Button variant="default" size="sm" onClick={() => void retryJob(job.jobId)}>
+                  <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('jobs:retry')}</span>
+                </Button>
+              )}
 
-            {terminal && (
-              <Button variant="ghost" size="sm" onClick={() => void dismissJob(job.jobId)}>
-                <span>{t('jobs:dismiss')}</span>
-              </Button>
-            )}
+              {terminal && (
+                <Button variant="ghost" size="sm" onClick={() => void dismissJob(job.jobId)}>
+                  <span>{t('jobs:dismiss')}</span>
+                </Button>
+              )}
+
+              {job.stage === 'done' && job.analysisId && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    if (job.analysisId) {
+                      void selectAnalysis(job.analysisId);
+                    }
+                  }}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{t('jobs:openResult')}</span>
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>

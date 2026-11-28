@@ -166,9 +166,12 @@ export const JobListItem = React.memo(function JobListItem({
     <div
       role="button"
       tabIndex={0}
-      onClick={handleClick}
+      onClick={(e) => {
+        (e.currentTarget as HTMLElement).blur();
+        handleClick();
+      }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === 'Enter') {
           e.preventDefault();
           handleClick();
         }

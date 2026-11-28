@@ -47,11 +47,13 @@ export function TimelineDeck(): React.JSX.Element {
   const highlightedBucketId = useAnalysisStore((s) => s.highlightedBucketId);
 
   const timelinePreset = usePrefsStore((s) => s.timelinePreset);
+  const timelineHoverMode = usePrefsStore((s) => s.timelineHoverMode);
   const visibleLanes = usePrefsStore((s) => s.visibleLanes);
   const laneHeights = usePrefsStore((s) => s.laneHeights);
   const pacingMetric = usePrefsStore((s) => s.pacingMetric);
 
   const [hover, setHover] = useState<HoverState | null>(null);
+  const [deckTop, setDeckTop] = useState<number>(0);
   const [isDraggingThreshold, setIsDraggingThreshold] = useState(false);
   const [openMenusCount, setOpenMenusCount] = useState(0);
   const [contextPoint, setContextPoint] = useState<{
@@ -60,6 +62,7 @@ export function TimelineDeck(): React.JSX.Element {
     hasCutNear: boolean;
   }>({ timeSec: 0, frame: 1, hasCutNear: false });
 
+  const deckContainerRef = useRef<HTMLDivElement | null>(null);
   const isScrubbingRef = useRef(false);
   const panDragRef = useRef<{ startX: number; startScrollLeft: number } | null>(null);
 
@@ -252,15 +255,24 @@ export function TimelineDeck(): React.JSX.Element {
     [clientXToTime, totalFrames, safeFps, handleSeek],
   );
 
+  const updateDeckTop = useCallback(() => {
+    const el = deckContainerRef.current;
+    if (el) {
+      const nextTop = Math.round(el.getBoundingClientRect().top);
+      setDeckTop((prev) => (prev === nextTop ? prev : nextTop));
+    }
+  }, []);
+
   const handleTrackPointerMove = useCallback(
     (e: React.PointerEvent<HTMLElement>) => {
       const t = clientXToTime(e.clientX);
+      updateDeckTop();
       setHover({ timeSec: t, clientX: e.clientX, clientY: e.clientY });
       if (isScrubbingRef.current) {
         handleSeek(t, false);
       }
     },
-    [clientXToTime, handleSeek],
+    [clientXToTime, handleSeek, updateDeckTop],
   );
 
   const handleTrackPointerUp = useCallback((e: React.PointerEvent<HTMLElement>) => {
@@ -286,9 +298,10 @@ export function TimelineDeck(): React.JSX.Element {
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (isDraggingThreshold) return;
       const t = clientXToTime(e.clientX);
+      updateDeckTop();
       setHover({ timeSec: t, clientX: e.clientX, clientY: e.clientY });
     },
-    [clientXToTime, isDraggingThreshold],
+    [clientXToTime, isDraggingThreshold, updateDeckTop],
   );
 
   const handleTracksMouseLeave = useCallback(() => {
@@ -482,7 +495,10 @@ export function TimelineDeck(): React.JSX.Element {
   );
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-1 text-fg-1 select-none">
+    <div
+      ref={deckContainerRef}
+      className="flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-1 text-fg-1 select-none"
+    >
       {/* Timeline Toolbar (44px comfortable / 36px compact) */}
       <TimelineToolbar
         timelinePreset={timelinePreset}
@@ -685,6 +701,8 @@ export function TimelineDeck(): React.JSX.Element {
         safeFps={safeFps}
         threshold={threshold}
         maxAudioRms={maxAudioRms}
+        hoverMode={timelineHoverMode}
+        anchorTop={deckTop}
       />
     </div>
   );

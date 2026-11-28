@@ -3,14 +3,17 @@
   "searchPlaceholder": "Filter analyses…",
   "empty": "No analyses yet",
   "emptySearch": "No matching analyses",
+  "emptySearchHint": "Try adjusting your search query or switching groups.",
   "emptyHint": "Import a video or drop files anywhere to start analyzing.",
+  "clearFilter": "Show all videos",
   "sort": {
     "label": "Sort",
     "newest": "Newest first",
     "oldest": "Oldest first",
     "title": "Title",
     "duration": "Duration",
-    "asl": "ASL"
+    "asl": "ASL",
+    "shots": "Shots"
   },
   "itemMeta": "{{duration}} · ASL {{asl}}s",
   "tooltipMeta": "{{shots}} shots · Created {{date}}",
@@ -19,5 +22,81 @@
   "delete": "Delete",
   "rename": "Rename",
   "importAction": "Import Video",
-  "processingSection": "In Progress"
+  "processingSection": "In Progress",
+  "groups": {
+    "all": "All",
+    "ungrouped": "Ungrouped",
+    "moveToGroup": "Move to group",
+    "removeFromGroup": "Remove from group",
+    "noGroups": "No groups yet",
+    "newGroup": "New group",
+    "newGroupWithSelected": "New group from selection",
+    "renameGroup": "Rename group",
+    "deleteGroup": "Delete group",
+    "placeholder": "Group name…",
+    "create": "Create",
+    "emptyGroup": "No videos in this group",
+    "emptyGroupHint": "Drag videos onto a group pill or use the right-click menu to organize.",
+    "colorLabel": "Color",
+    "noColor": "Default",
+    "newGroupDialogDesc": "Create a group and move {{count}} selected video(s) into it."
+  },
+  "view": {
+    "grid": "Grid view",
+    "list": "List view",
+    "toggleInspector": "Toggle inspector"
+  },
+  "batch": {
+    "selectedCount": "{{count}} selected",
+    "deleteSelected": "Delete selected",
+    "clearSelection": "Clear",
+    "draggingCount": "{{count}} videos"
+  },
+  "columns": {
+    "title": "Title",
+    "group": "Group",
+    "duration": "Duration",
+    "shots": "Shots",
+    "asl": "ASL",
+    "cpm": "CPM",
+    "resolution": "Resolution",
+    "added": "Added"
+  },
+  "card": {
+    "shotsMeta": "{{shots}} shots",
+    "aslMeta": "ASL {{asl}}s",
+    "localSource": "Local path",
+    "uploadSource": "Uploaded copy",
+    "openInWorkspace": "Open in Workspace"
+  },
+  "context": {
+    "openInWorkspace": "Open in Workspace",
+    "deleteSelected": "Delete {{count}} selected"
+  },
+  "inspector": {
+    "title": "Inspector",
+    "openInWorkspace": "Open in Workspace",
+    "group": "Group",
+    "pacingRhythm": "Pacing Rhythm",
+    "pacingAvg": "Avg {{value}}",
+    "pacingPeak": "Peak {{value}}",
+    "pacingTooltip": "{{time}} · {{cpm}} CPM · ASL {{asl}}s",
+    "colorSignature": "Color Signature",
+    "shotDistribution": "Duration Distribution",
+    "technicalSpecs": "Technical Specs",
+    "sourceType": "Source",
+    "addedDate": "Added",
+    "loadingMetrics": "Loading pacing data…",
+    "noPacingData": "Not enough cuts to chart pacing",
+    "multiSelectedTitle": "{{count}} videos selected",
+    "totalDuration": "Total duration",
+    "totalShots": "Total shots",
+    "avgAsl": "Avg ASL",
+    "avgCpm": "Avg CPM",
+    "batchActions": "Batch Actions",
+    "overviewTitle": "Library Overview",
+    "totalVideos": "Videos",
+    "totalGroups": "Groups",
+    "overviewHint": "Select a video to inspect its pacing rhythm, or drag across empty space to multi-select."
+  }
 }

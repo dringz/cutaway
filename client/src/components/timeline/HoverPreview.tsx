@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AnalysisDetail, PacingPoint, ShotSegment } from '@shared/types';
 import { formatTimecode } from '@shared/analytics';
-import type { PacingMetric, VisibleLanes } from '@/state/prefsStore';
+import type { PacingMetric, TimelineHoverMode, VisibleLanes } from '@/state/prefsStore';
 import { getSpriteFrameStyle } from '@/lib/sprite';
 import { findShotAtTimeBinary } from './useTimelineGeometry';
 
@@ -23,6 +23,8 @@ export interface HoverPreviewProps {
   safeFps: number;
   threshold: number;
   maxAudioRms: number;
+  hoverMode?: TimelineHoverMode;
+  anchorTop?: number;
 }
 
 const PREVIEW_W = 192;
@@ -39,6 +41,8 @@ export const HoverPreview = React.memo(function HoverPreview({
   safeFps,
   threshold,
   maxAudioRms,
+  hoverMode = 'anchored',
+  anchorTop,
 }: HoverPreviewProps): React.JSX.Element | null {
   const { t } = useTranslation(['timeline']);
 
@@ -90,8 +94,19 @@ export const HoverPreview = React.memo(function HoverPreview({
     const cardW = PREVIEW_W + 2;
     const cardH = PREVIEW_H + (hasFooterMetrics ? 62 : 34);
     const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
     const left = Math.max(12, Math.min(winW - cardW - 12, hover.clientX - cardW / 2));
-    const top = Math.max(12, hover.clientY - cardH - 22);
+
+    let positionStyle: React.CSSProperties;
+    if (hoverMode === 'anchored' && anchorTop !== undefined && anchorTop > 0) {
+      const desiredBottom = winH - anchorTop + 8;
+      const maxBottom = Math.max(12, winH - cardH - 12);
+      const bottom = Math.max(12, Math.min(maxBottom, desiredBottom));
+      positionStyle = { left, bottom, width: cardW };
+    } else {
+      const top = Math.max(12, hover.clientY - cardH - 22);
+      positionStyle = { left, top, width: cardW };
+    }
 
     return {
       timeSec,
@@ -104,8 +119,7 @@ export const HoverPreview = React.memo(function HoverPreview({
       showAudioMetric,
       showDetectMetric,
       hasFooterMetrics,
-      left,
-      top,
+      positionStyle,
     };
   }, [
     hover,
@@ -119,6 +133,8 @@ export const HoverPreview = React.memo(function HoverPreview({
     analysis.predictions,
     safeFps,
     maxAudioRms,
+    hoverMode,
+    anchorTop,
   ]);
 
   if (!info) return null;
@@ -126,11 +142,7 @@ export const HoverPreview = React.memo(function HoverPreview({
   return (
     <div
       className="pointer-events-none fixed z-50 overflow-hidden rounded-md border border-line-strong bg-surface-2 shadow-2xl"
-      style={{
-        left: info.left,
-        top: info.top,
-        width: PREVIEW_W + 2,
-      }}
+      style={info.positionStyle}
     >
       {/* Sprite frame thumbnail */}
       <div

@@ -1,0 +1,227 @@
+{
+  "title": "Settings",
+  "searchPlaceholder": "Search settings…",
+  "clearSearch": "Clear search",
+  "searchResultsTitle": "Search Results",
+  "searchResultsCount_one": "{{count}} matching setting",
+  "searchResultsCount_other": "{{count}} matching settings",
+  "searchEmptyTitle": "No matching settings",
+  "searchEmptyDescription": "Try a different keyword such as theme, timecode, threshold, or FFmpeg.",
+  "categories": {
+    "general": {
+      "label": "General",
+      "description": "Language, startup destination, and background job behavior."
+    },
+    "appearance": {
+      "label": "Appearance",
+      "description": "Studio color palette, interface density, and cursor behavior."
+    },
+    "playback": {
+      "label": "Playback & Timeline",
+      "description": "Hover preview positioning, timecode formatting, speed, and default lanes."
+    },
+    "storyboard": {
+      "label": "Storyboard",
+      "description": "Default thumbnail preview behavior, card sizing, and duration bars."
+    },
+    "analysis": {
+      "label": "Analysis & Engine",
+      "description": "Default neural cut detection parameters, local runtime status, and storage."
+    },
+    "about": {
+      "label": "About",
+      "description": "Application version, runtime environment, and credits."
+    }
+  },
+  "groups": {
+    "localeAndStartup": "Language & Startup",
+    "workflow": "Workflow & Notifications",
+    "theme": "Color Theme",
+    "interface": "Interface",
+    "timeline": "Timeline",
+    "playback": "Playback",
+    "cards": "Cards & Preview",
+    "defaults": "Default Detection Parameters",
+    "runtime": "Runtime & Storage",
+    "reset": "Reset Preferences"
+  },
+  "general": {
+    "language": {
+      "title": "Language",
+      "description": "Display language for menus, labels, and notifications.",
+      "keywords": "language locale chinese english system i18n",
+      "system": "Follow System",
+      "zhCN": "简体中文",
+      "en": "English"
+    },
+    "startupPage": {
+      "title": "Startup Page",
+      "description": "Choose which view opens when Cutaway launches.",
+      "keywords": "startup home launch default page workspace library",
+      "workspace": "Workspace",
+      "library": "Library"
+    },
+    "autoOpenOnComplete": {
+      "title": "Auto-open Completed Analysis",
+      "description": "Automatically switch to a newly analyzed trailer when processing finishes.",
+      "keywords": "auto open complete finish job analysis switch",
+      "never": "Never",
+      "whenIdle": "When idle",
+      "always": "Always"
+    },
+    "desktopNotifications": {
+      "title": "Desktop Notifications",
+      "description": "Notify when background cut analysis completes or fails.",
+      "keywords": "notification alert toast desktop background job"
+    }
+  },
+  "appearance": {
+    "theme": {
+      "title": "Theme",
+      "description": "Choose between cool-tinted studio palettes and zero-chroma neutral grays for color-critical grading.",
+      "keywords": "theme color dark light appearance studio neutral paper mist graphite obsidian",
+      "tintedGroup": "Tinted Studio",
+      "tintedBadge": "Cool Slate",
+      "neutralGroup": "Neutral Gray",
+      "neutralBadge": "Zero-Chroma R=G=B",
+      "names": {
+        "paper": "Paper",
+        "mist": "Mist",
+        "graphite": "Graphite",
+        "obsidian": "Obsidian",
+        "paper-neutral": "Paper Neutral",
+        "mist-neutral": "Mist Neutral",
+        "graphite-neutral": "Graphite Neutral",
+        "obsidian-neutral": "Obsidian Neutral"
+      }
+    },
+    "density": {
+      "title": "UI Density",
+      "description": "Adjust toolbar heights, panel padding, and control spacing.",
+      "keywords": "density spacing compact comfortable size layout",
+      "comfortable": "Comfortable",
+      "compact": "Compact"
+    },
+    "pointerCursor": {
+      "title": "Pointer Cursor on Controls",
+      "description": "Use a hand cursor on buttons and switches. Video canvas and timeline shots always use a pointer cursor.",
+      "keywords": "cursor pointer hand mouse native desktop controls"
+    }
+  },
+  "playback": {
+    "timelineHoverMode": {
+      "title": "Timeline Hover Preview Position",
+      "description": "Choose whether the timeline scrub preview stays pinned above the ruler or follows your cursor.",
+      "keywords": "timeline hover preview thumbnail tooltip anchored pinned cursor follow scrub",
+      "anchored": "Pinned above timeline",
+      "cursor": "Follow cursor"
+    },
+    "defaultTimecodeMode": {
+      "title": "Default Timecode Format",
+      "description": "Time representation used in the transport bar and timeline readouts.",
+      "keywords": "timecode smpte frames seconds format display",
+      "tc": "SMPTE",
+      "frames": "Frames",
+      "seconds": "Seconds"
+    },
+    "defaultPlaybackRate": {
+      "title": "Default Playback Speed",
+      "description": "Initial playback rate applied when opening an analysis.",
+      "keywords": "playback speed rate slow fast motion 0.25 0.5 1 1.5 2",
+      "rate": "{{rate}}×"
+    },
+    "timelinePreset": {
+      "title": "Default Timeline Lane Preset",
+      "description": "Visible lane combination applied to the timeline deck.",
+      "keywords": "timeline lanes preset overview pacing review all audio detection color",
+      "overview": "Overview",
+      "pacing": "Pacing",
+      "review": "Review",
+      "all": "All",
+      "customBadge": "Custom"
+    }
+  },
+  "storyboard": {
+    "previewMode": {
+      "title": "Default Preview Mode",
+      "description": "Frame displayed on storyboard cards at rest and when hovering.",
+      "keywords": "storyboard preview thumbnail scrub midpoint start hover frame",
+      "scrub": "Hover preview",
+      "midpoint": "Midpoint",
+      "start": "Start"
+    },
+    "density": {
+      "title": "Default Card Size",
+      "description": "Controls how many shot cards fit across the storyboard grid.",
+      "keywords": "storyboard card size density compact medium normal large grid",
+      "compact": "Compact",
+      "normal": "Medium",
+      "large": "Large"
+    },
+    "colorByDuration": {
+      "title": "Duration Comparison Bar",
+      "description": "Display a color-coded duration bar on each storyboard card for quick pacing comparison.",
+      "keywords": "storyboard duration bar color pacing comparison"
+    }
+  },
+  "analysis": {
+    "cutThreshold": {
+      "title": "Default Cut Threshold",
+      "description": "Confidence threshold used to detect shot transitions in new analyses.",
+      "keywords": "cut threshold sensitivity detection transnet confidence 0.1 0.9"
+    },
+    "minShotSec": {
+      "title": "Default Min Shot Duration",
+      "description": "Shortest allowed shot length; cuts closer than this are merged.",
+      "keywords": "minimum shot duration seconds short cut merge filter",
+      "value": "{{value}}s"
+    },
+    "pacingWindowSec": {
+      "title": "Default Pacing Window",
+      "description": "Rolling time window used to calculate CPM and ASL pacing curves.",
+      "keywords": "pacing window rolling cpm asl curve 5s 10s 15s",
+      "value": "{{sec}}s"
+    },
+    "runtime": {
+      "title": "Local Engine & Data Storage",
+      "description": "FFmpeg binary availability, TransNetV2 ONNX model weights, and local data folder.",
+      "keywords": "ffmpeg transnetv2 onnx model download status runtime engine data directory folder path storage",
+      "refresh": "Refresh",
+      "ffmpeg": "FFmpeg",
+      "ffmpegReady": "Available",
+      "ffmpegMissing": "Not found",
+      "model": "TransNetV2 Model",
+      "modelReady": "Ready",
+      "modelDownloading": "Downloading ({{pct}}%)",
+      "modelMissing": "Not downloaded",
+      "downloadModel": "Download Model",
+      "modelPath": "Model Path",
+      "dataDir": "Data Directory",
+      "dataDirUnavailable": "Unavailable",
+      "openFolder": "Open Folder"
+    },
+    "resetPrefs": {
+      "title": "Reset All Preferences",
+      "description": "Restore all appearance, playback, storyboard, and default detection settings to factory defaults.",
+      "keywords": "reset restore default factory preferences clear settings",
+      "button": "Reset Preferences…",
+      "confirmTitle": "Reset all preferences?",
+      "confirmDescription": "This will reset theme, density, layout, and default parameters. Your analyzed trailers and library data will not be deleted.",
+      "confirmAction": "Reset All"
+    }
+  },
+  "about": {
+    "title": "Cutaway",
+    "tagline": "Neural cut analysis & timeline visualizer for trailers.",
+    "keywords": "about version cutaway desktop web electron license credits",
+    "version": "v{{version}}",
+    "runtimeDesktop": "Desktop App",
+    "runtimeDesktopPlatform": "Desktop App · {{platform}}",
+    "runtimeWeb": "Web",
+    "platformWin32": "Windows",
+    "platformDarwin": "macOS",
+    "platformLinux": "Linux",
+    "openDialog": "Open About Dialog",
+    "stack": "TransNetV2 · ONNX Runtime · FFmpeg"
+  }
+}

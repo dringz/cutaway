@@ -43,5 +43,6 @@
   "liveSpikesLabel": "Shot Cut Confidence",
   "notificationDoneTitle": "Analysis complete",
   "notificationDoneBody": "\"{{title}}\" is ready to inspect.",
-  "openResult": "Open analysis"
+  "openResult": "Open analysis",
+  "backToWorkspace": "Back to Workspace"
 }

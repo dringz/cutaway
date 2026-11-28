@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  BarChartHorizontal,
   Copy,
   Download,
   Film,
@@ -10,7 +11,6 @@ import {
   Image as ImageIcon,
   MessageSquareText,
   Merge,
-  Palette,
   Play,
   Repeat,
   Scissors,
@@ -48,10 +48,10 @@ import {
 
 const SCRUB_SAMPLE_COUNT = 7;
 
-function getDurationTintClass(durationSec: number): string {
-  if (durationSec < 1.0) return 'ring-1 ring-inset ring-cut/35 bg-cut/10';
-  if (durationSec > 3.5) return 'ring-1 ring-inset ring-viz-audio/35 bg-viz-audio/10';
-  return 'ring-1 ring-inset ring-accent/25 bg-accent/8';
+function getDurationBarColorClass(durationSec: number): string {
+  if (durationSec < 1.0) return 'bg-cut';
+  if (durationSec > 3.5) return 'bg-viz-audio';
+  return 'bg-accent';
 }
 
 function downloadFrame(analysisId: string, timeSec: number, filename: string): void {
@@ -67,6 +67,7 @@ function downloadFrame(analysisId: string, timeSec: number, filename: string): v
 interface ShotCardProps {
   shot: ShotSegment;
   totalShots: number;
+  maxShotDuration: number;
   analysis: AnalysisDetail;
   histogram: ShotDurationBucket[];
   mode: StoryboardPreviewMode;
@@ -78,6 +79,7 @@ interface ShotCardProps {
 const ShotCard = React.memo(function ShotCard({
   shot,
   totalShots,
+  maxShotDuration,
   analysis,
   histogram,
   mode,
@@ -193,15 +195,18 @@ const ShotCard = React.memo(function ShotCard({
         <div
           role="button"
           tabIndex={0}
-          onClick={() => handleSelect(false)}
-          onDoubleClick={() => handleSelect(true)}
+          onClick={(e) => {
+            (e.currentTarget as HTMLElement).blur();
+            handleSelect(false);
+          }}
+          onDoubleClick={(e) => {
+            (e.currentTarget as HTMLElement).blur();
+            handleSelect(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               handleSelect(true);
-            } else if (e.key === ' ') {
-              e.preventDefault();
-              handleSelect(false);
             }
           }}
           className={cn(
@@ -217,16 +222,6 @@ const ShotCard = React.memo(function ShotCard({
             className="relative aspect-video w-full overflow-hidden bg-stage"
             style={getSpriteFrameResponsiveStyle(displayedTime, analysis.sprite)}
           >
-            {/* Optional subtle duration tint overlay */}
-            {colorByDuration && (
-              <div
-                className={cn(
-                  'pointer-events-none absolute inset-0 transition-opacity',
-                  getDurationTintClass(shot.durationSec),
-                )}
-              />
-            )}
-
             {/* Top-left: Subtle shot index */}
             <span className="pointer-events-none absolute left-2 top-2 rounded-sm bg-app/75 px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tabular-nums text-fg-1 backdrop-blur-[2px]">
               {indexLabel}
@@ -263,6 +258,28 @@ const ShotCard = React.memo(function ShotCard({
               </div>
             )}
           </div>
+
+          {/* Dedicated Duration Proportion Bar directly below the 16:9 thumbnail */}
+          {colorByDuration && (
+            <div
+              title={t('storyboard:durationBarTooltip', {
+                duration: formatDuration(shot.durationSec),
+                max: formatDuration(maxShotDuration),
+                pct: Math.round((shot.durationSec / maxShotDuration) * 100),
+              })}
+              className="h-[5px] w-full bg-surface-3/85"
+            >
+              <div
+                className={cn(
+                  'h-full transition-[width] duration-200',
+                  getDurationBarColorClass(shot.durationSec),
+                )}
+                style={{
+                  width: `${Math.max(4, Math.min(100, (shot.durationSec / maxShotDuration) * 100)).toFixed(2)}%`,
+                }}
+              />
+            </div>
+          )}
         </div>
       </ContextMenuTrigger>
 
@@ -331,9 +348,9 @@ const PREVIEW_MODE_ITEMS: ReadonlyArray<{
   id: StoryboardPreviewMode;
   icon: typeof ImageIcon;
 }> = [
+  { id: 'scrub', icon: Film },
   { id: 'midpoint', icon: ImageIcon },
   { id: 'start', icon: SkipForward },
-  { id: 'scrub', icon: Film },
 ];
 
 export function StoryboardGrid(): React.JSX.Element {
@@ -373,6 +390,14 @@ export function StoryboardGrid(): React.JSX.Element {
       (s) => s.durationSec >= activeBucket.minSec && s.durationSec < activeBucket.maxSec,
     );
   }, [shots, activeBucket]);
+
+  const maxShotDuration = React.useMemo(() => {
+    let max = metrics?.maxSl ?? 0;
+    for (let i = 0; i < shots.length; i += 1) {
+      if (shots[i].durationSec > max) max = shots[i].durationSec;
+    }
+    return Math.max(max, 0.1);
+  }, [metrics?.maxSl, shots]);
 
   const gridTemplateColumns = React.useMemo(() => {
     if (density === 'compact') return 'repeat(auto-fill, minmax(156px, 1fr))';
@@ -466,7 +491,7 @@ export function StoryboardGrid(): React.JSX.Element {
                     : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
                 )}
               >
-                <Palette className="h-4 w-4" strokeWidth={1.75} />
+                <BarChartHorizontal className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </TooltipTrigger>
             <TooltipContent>{t('storyboard:colorByDuration')}</TooltipContent>
@@ -521,6 +546,7 @@ export function StoryboardGrid(): React.JSX.Element {
                 key={shot.index}
                 shot={shot}
                 totalShots={shots.length}
+                maxShotDuration={maxShotDuration}
                 analysis={analysis}
                 histogram={histogram}
                 mode={previewMode}

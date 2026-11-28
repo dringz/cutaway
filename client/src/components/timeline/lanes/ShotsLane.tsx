@@ -248,7 +248,7 @@ export const ShotsLane = React.memo(function ShotsLane({
                   onSelectShot(shot, false);
                 }}
                 onDoubleClick={() => onSelectShot(shot, true)}
-                className={`absolute top-0.5 bottom-0.5 cursor-pointer overflow-hidden border-r border-app transition-opacity ${
+                className={`absolute top-0.5 bottom-0.5 cursor-pointer cursor-always-pointer overflow-hidden border-r border-app transition-opacity ${
                   dimmed ? 'opacity-20' : 'opacity-100 hover:brightness-110'
                 }`}
                 style={{
