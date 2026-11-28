@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import type { AudioEnvelope, ColorBarcodeBin, SpriteManifest } from '../../shared/types.js';
@@ -47,19 +48,61 @@ export interface SpriteGenerationResult {
 
 let cachedFfmpegAvailableKey: string | null = null;
 let cachedFfmpegAvailable = false;
+let cachedBundledFfmpeg: string | null | undefined;
+let cachedBundledFfprobe: string | null | undefined;
+const requireFromFfmpeg = createRequire(import.meta.url);
 
 function normalizeAsarPath(binPath: string): string {
   return binPath.replace(/\.asar(?=[/\\]|$)/i, '.asar.unpacked');
 }
 
+function getBundledFfmpegFallback(): string | null {
+  if (cachedBundledFfmpeg !== undefined) return cachedBundledFfmpeg;
+  try {
+    const raw = requireFromFfmpeg('ffmpeg-static') as string | null;
+    if (typeof raw === 'string' && raw.length > 0) {
+      const normalized = normalizeAsarPath(raw);
+      if (fs.existsSync(normalized)) {
+        cachedBundledFfmpeg = normalized;
+        return cachedBundledFfmpeg;
+      }
+    }
+  } catch {
+    // Optional dependency not installed
+  }
+  cachedBundledFfmpeg = null;
+  return null;
+}
+
+function getBundledFfprobeFallback(): string | null {
+  if (cachedBundledFfprobe !== undefined) return cachedBundledFfprobe;
+  try {
+    const mod = requireFromFfmpeg('ffprobe-static') as { path?: string } | null;
+    const raw = mod?.path;
+    if (typeof raw === 'string' && raw.length > 0) {
+      const normalized = normalizeAsarPath(raw);
+      if (fs.existsSync(normalized)) {
+        cachedBundledFfprobe = normalized;
+        return cachedBundledFfprobe;
+      }
+    }
+  } catch {
+    // Optional dependency not installed
+  }
+  cachedBundledFfprobe = null;
+  return null;
+}
+
 export function resolveFfmpegBin(): string {
   const envPath = process.env.FFMPEG_PATH?.trim();
-  return envPath ? normalizeAsarPath(envPath) : 'ffmpeg';
+  if (envPath) return normalizeAsarPath(envPath);
+  return getBundledFfmpegFallback() ?? 'ffmpeg';
 }
 
 export function resolveFfprobeBin(): string {
   const envPath = process.env.FFPROBE_PATH?.trim();
-  return envPath ? normalizeAsarPath(envPath) : 'ffprobe';
+  if (envPath) return normalizeAsarPath(envPath);
+  return getBundledFfprobeFallback() ?? 'ffprobe';
 }
 
 function getFfmpegThreadCount(): string {

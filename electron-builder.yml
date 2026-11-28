@@ -1,0 +1,94 @@
+appId: app.cutaway.studio
+productName: Cutaway
+copyright: Copyright © Cutaway Contributors
+compression: normal
+
+directories:
+  buildResources: build
+  output: release
+
+asar: true
+asarUnpack:
+  - node_modules/onnxruntime-node/**
+  - node_modules/ffmpeg-static/**
+  - node_modules/ffprobe-static/**
+  - dist/server/services/analysisWorker.js
+
+extraResources:
+  - from: data/models/transnetv2.onnx
+    to: models/transnetv2.onnx
+
+files:
+  - dist/**
+  - build/icon.png
+  - package.json
+  - node_modules/**
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  - '!**/*.test.*'
+  - '!**/*.spec.*'
+  - '!**/test/**'
+  - '!**/tests/**'
+  - '!**/__tests__/**'
+  - '!**/docs/**'
+  - '!**/*.md'
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  files:
+    - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v6/linux/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+    - '!node_modules/ffprobe-static/bin/darwin/**'
+    - '!node_modules/ffprobe-static/bin/linux/**'
+    - '!node_modules/ffprobe-static/bin/win32/ia32/**'
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Cutaway
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.video
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  files:
+    - '!node_modules/onnxruntime-node/bin/napi-v6/win32/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v6/linux/**'
+    - '!node_modules/ffprobe-static/bin/win32/**'
+    - '!node_modules/ffprobe-static/bin/linux/**'
+
+linux:
+  icon: build/icon.png
+  category: AudioVideo
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  files:
+    - '!node_modules/onnxruntime-node/bin/napi-v6/win32/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**'
+    - '!node_modules/ffprobe-static/bin/win32/**'
+    - '!node_modules/ffprobe-static/bin/darwin/**'
+    - '!node_modules/ffprobe-static/bin/linux/ia32/**'
