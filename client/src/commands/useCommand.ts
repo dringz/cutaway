@@ -32,6 +32,8 @@ export function useCommandContext(): CommandContext {
   const showLibrary = usePrefsStore((s) => s.showLibrary);
   const showInspector = usePrefsStore((s) => s.showInspector);
   const density = usePrefsStore((s) => s.density);
+  const theme = usePrefsStore((s) => s.theme);
+  const pointerCursor = usePrefsStore((s) => s.pointerCursor);
   const language = usePrefsStore((s) => s.language);
   const timelinePreset = usePrefsStore((s) => s.timelinePreset);
   const history = useHistoryStore((s) => s.history);
@@ -56,6 +58,8 @@ export function useCommandContext(): CommandContext {
       showLibrary,
       showInspector,
       density,
+      theme,
+      pointerCursor,
       language,
       timelinePreset,
       canUndo: historyApi.canUndo(activeId),
@@ -75,6 +79,8 @@ export function useCommandContext(): CommandContext {
     showLibrary,
     showInspector,
     density,
+    theme,
+    pointerCursor,
     language,
     timelinePreset,
     history,

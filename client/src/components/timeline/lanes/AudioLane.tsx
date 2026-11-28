@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { VolumeX } from 'lucide-react';
 import type { AudioEnvelope } from '@shared/types';
+import { usePrefsStore } from '@/state/prefsStore';
 import { getSafeCanvasDpr, readCssToken } from '../lanePresets';
 
 export interface AudioLaneProps {
@@ -24,6 +25,7 @@ export const AudioLane = React.memo(function AudioLane({
   onPointerUp,
 }: AudioLaneProps): React.JSX.Element {
   const { t } = useTranslation(['inspector']);
+  const theme = usePrefsStore((s) => s.theme);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const hasWaveform = audio.hasAudio && audio.rms.length > 0;
@@ -91,7 +93,7 @@ export const AudioLane = React.memo(function AudioLane({
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
-  }, [audio.rms, hasWaveform, maxAudioRms, trackWidth, height]);
+  }, [audio.rms, hasWaveform, maxAudioRms, trackWidth, height, theme]);
 
   return (
     <div

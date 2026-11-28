@@ -14,6 +14,8 @@ import {
   LayoutGrid,
   Maximize2,
   Monitor,
+  MousePointerClick,
+  Palette,
   PanelLeft,
   PanelRight,
   Pencil,
@@ -63,6 +65,8 @@ export function getCommandContext(): CommandContext {
     showLibrary: prefsState.showLibrary,
     showInspector: prefsState.showInspector,
     density: prefsState.density,
+    theme: prefsState.theme,
+    pointerCursor: prefsState.pointerCursor,
     language: prefsState.language,
     timelinePreset: prefsState.timelinePreset,
     canUndo: historyState.canUndo(activeId),
@@ -379,6 +383,56 @@ export const COMMANDS: readonly Command[] = [
     checked: (ctx) => ctx.density === 'compact',
     run: () => {
       usePrefsStore.getState().setDensity('compact');
+    },
+  },
+  {
+    id: 'view.theme.paper',
+    category: 'view',
+    titleKey: 'menu:commands.themePaper',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'paper',
+    run: () => {
+      usePrefsStore.getState().setTheme('paper');
+    },
+  },
+  {
+    id: 'view.theme.mist',
+    category: 'view',
+    titleKey: 'menu:commands.themeMist',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'mist',
+    run: () => {
+      usePrefsStore.getState().setTheme('mist');
+    },
+  },
+  {
+    id: 'view.theme.graphite',
+    category: 'view',
+    titleKey: 'menu:commands.themeGraphite',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'graphite',
+    run: () => {
+      usePrefsStore.getState().setTheme('graphite');
+    },
+  },
+  {
+    id: 'view.theme.obsidian',
+    category: 'view',
+    titleKey: 'menu:commands.themeObsidian',
+    icon: Palette,
+    checked: (ctx) => ctx.theme === 'obsidian',
+    run: () => {
+      usePrefsStore.getState().setTheme('obsidian');
+    },
+  },
+  {
+    id: 'view.togglePointerCursor',
+    category: 'view',
+    titleKey: 'menu:commands.togglePointerCursor',
+    icon: MousePointerClick,
+    checked: (ctx) => ctx.pointerCursor,
+    run: () => {
+      usePrefsStore.getState().togglePointerCursor();
     },
   },
   {

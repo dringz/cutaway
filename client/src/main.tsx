@@ -4,15 +4,22 @@ import '@/i18n';
 import { applyLanguage } from '@/i18n';
 import { installKeyboardListener, isEditableTarget } from '@/commands/keyboard';
 import { installUnloadFlushHandlers } from '@/state/analysisStore';
-import { applyDensityToDom, usePrefsStore } from '@/state/prefsStore';
+import {
+  applyDensityToDom,
+  applyPointerCursorToDom,
+  applyThemeToDom,
+  usePrefsStore,
+} from '@/state/prefsStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { App } from '@/App';
 import '@/styles/globals.css';
 
-// Sync persisted language & density to DOM/i18next before initial render
+// Sync persisted language, density, theme & cursor pref to DOM/i18next before initial render
 const initialPrefs = usePrefsStore.getState();
 applyLanguage(initialPrefs.language);
 applyDensityToDom(initialPrefs.density);
+applyThemeToDom(initialPrefs.theme);
+applyPointerCursorToDom(initialPrefs.pointerCursor);
 
 // Keep i18next & <html lang> synced whenever language preference changes
 let prevLanguage = initialPrefs.language;

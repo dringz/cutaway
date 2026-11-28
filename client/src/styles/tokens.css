@@ -1,24 +1,27 @@
-/* CutScope v0.2 Design Tokens — Tailwind v4 @theme */
+/* CutScope Design Tokens — Tailwind v4 @theme + Multi-Theme Overrides */
 
 @theme {
-  /* Surfaces (darkest to lightest) */
-  --color-app: #0B0C0F;
-  --color-surface-1: #121317;
-  --color-surface-2: #191A1F;
-  --color-surface-3: #22242A;
-  --color-line: rgb(255 255 255 / 0.06);
-  --color-line-strong: rgb(255 255 255 / 0.10);
+  /* Surfaces — Default: Obsidian (曜石黑) */
+  --color-app: #07080B;
+  --color-stage: #0B0D12;
+  --color-surface-1: #14161D;
+  --color-surface-2: #1C1F28;
+  --color-surface-3: #272B37;
+  --color-menu-bg: #1B1E26;
+  --color-menu-highlight: #323848;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.14);
 
   /* Foreground */
   --color-fg-1: #EDEEF0;
-  --color-fg-2: #A1A4AC;
-  --color-fg-3: #6C707A;
-  --color-fg-disabled: #4A4D55;
+  --color-fg-2: #A4A8B2;
+  --color-fg-3: #717682;
+  --color-fg-disabled: #4C505A;
 
   /* Semantic (single responsibility per color) */
   --color-accent: #6E77FF;
   --color-accent-hover: #858DFF;
-  --color-accent-soft: rgb(110 119 255 / 0.14);
+  --color-accent-soft: rgb(110 119 255 / 0.15);
   --color-playhead: #FFB224;
   --color-cut: #F2555A;
   --color-success: #3DD68C;
@@ -28,6 +31,11 @@
   --color-viz-pacing: #A9AFFF;
   --color-viz-audio: #2CC9B5;
   --color-viz-detect: #F2555A;
+
+  /* Utility Chromes */
+  --color-scrollbar: rgb(255 255 255 / 0.14);
+  --color-scrollbar-hover: rgb(255 255 255 / 0.26);
+  --color-overlay: rgb(0 0 0 / 0.68);
 
   /* Radii */
   --radius-sm: 6px;
@@ -39,4 +47,118 @@
     "Microsoft YaHei UI", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono",
     SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Theme: Obsidian (曜石黑 — default deep studio dark) */
+:root,
+:root[data-theme="obsidian"] {
+  color-scheme: dark;
+}
+
+/* Theme: Graphite (石墨灰 — neutral dark gray NLE palette) */
+:root[data-theme="graphite"] {
+  color-scheme: dark;
+
+  --color-app: #1B1D22;
+  --color-stage: #14161B;
+  --color-surface-1: #272A31;
+  --color-surface-2: #31353E;
+  --color-surface-3: #3D424E;
+  --color-menu-bg: #2E323B;
+  --color-menu-highlight: #495060;
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+
+  --color-fg-1: #F0F1F4;
+  --color-fg-2: #B3B8C4;
+  --color-fg-3: #848A98;
+  --color-fg-disabled: #5D626F;
+
+  --color-accent: #7A84FF;
+  --color-accent-hover: #9199FF;
+  --color-accent-soft: rgb(122 132 255 / 0.18);
+  --color-playhead: #FFB830;
+  --color-cut: #F45E63;
+  --color-success: #42DB93;
+  --color-warning: #F5AA2E;
+
+  --color-viz-pacing: #B2B8FF;
+  --color-viz-audio: #32D1BC;
+  --color-viz-detect: #F45E63;
+
+  --color-scrollbar: rgb(255 255 255 / 0.16);
+  --color-scrollbar-hover: rgb(255 255 255 / 0.28);
+  --color-overlay: rgb(0 0 0 / 0.62);
+}
+
+/* Theme: Mist (雾灰 — calm, low-glare light gray palette) */
+:root[data-theme="mist"] {
+  color-scheme: light;
+
+  --color-app: #CCD1DC;
+  --color-stage: #171920;
+  --color-surface-1: #E4E7EE;
+  --color-surface-2: #D8DCE6;
+  --color-surface-3: #C9CEDB;
+  --color-menu-bg: #ECEEF3;
+  --color-menu-highlight: #CFD5E3;
+  --color-line: rgb(15 23 42 / 0.10);
+  --color-line-strong: rgb(15 23 42 / 0.18);
+
+  --color-fg-1: #161920;
+  --color-fg-2: #484F5E;
+  --color-fg-3: #6E7687;
+  --color-fg-disabled: #99A1B0;
+
+  --color-accent: #4E58E8;
+  --color-accent-hover: #3F49D4;
+  --color-accent-soft: rgb(78 88 232 / 0.14);
+  --color-playhead: #CF7A00;
+  --color-cut: #D6333B;
+  --color-success: #149459;
+  --color-warning: #C07300;
+
+  --color-viz-pacing: #4E58E8;
+  --color-viz-audio: #0B8B80;
+  --color-viz-detect: #D6333B;
+
+  --color-scrollbar: rgb(15 23 42 / 0.18);
+  --color-scrollbar-hover: rgb(15 23 42 / 0.32);
+  --color-overlay: rgb(15 23 42 / 0.36);
+}
+
+/* Theme: Paper (素白 — bright crisp near-white studio palette) */
+:root[data-theme="paper"] {
+  color-scheme: light;
+
+  --color-app: #E2E6EE;
+  --color-stage: #14161C;
+  --color-surface-1: #FAFBFD;
+  --color-surface-2: #EFF2F6;
+  --color-surface-3: #E1E5EE;
+  --color-menu-bg: #FFFFFF;
+  --color-menu-highlight: #E3E7F2;
+  --color-line: rgb(15 23 42 / 0.09);
+  --color-line-strong: rgb(15 23 42 / 0.16);
+
+  --color-fg-1: #14171D;
+  --color-fg-2: #505766;
+  --color-fg-3: #7B8393;
+  --color-fg-disabled: #ACB3C0;
+
+  --color-accent: #525CEB;
+  --color-accent-hover: #424BD8;
+  --color-accent-soft: rgb(82 92 235 / 0.12);
+  --color-playhead: #D98200;
+  --color-cut: #DC3840;
+  --color-success: #169C5E;
+  --color-warning: #C97A00;
+
+  --color-viz-pacing: #525CEB;
+  --color-viz-audio: #0D9488;
+  --color-viz-detect: #DC3840;
+
+  --color-scrollbar: rgb(15 23 42 / 0.16);
+  --color-scrollbar-hover: rgb(15 23 42 / 0.30);
+  --color-overlay: rgb(15 23 42 / 0.32);
 }

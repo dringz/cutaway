@@ -58,7 +58,7 @@ function EmptyWorkspace(): React.JSX.Element {
   const downloadPct = Math.round(modelStatus?.progress ?? 0);
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center rounded-lg bg-surface-1 p-8">
+    <div className="flex h-full w-full flex-col items-center justify-center rounded-lg border border-line bg-surface-1 p-8">
       <div className="flex w-full max-w-lg flex-col items-center gap-6">
         {/* Clean Dropzone Card */}
         <div
@@ -305,7 +305,7 @@ export function WorkspaceLayout(): React.JSX.Element {
                 minSize={220}
                 maxSize={380}
                 groupResizeBehavior="preserve-pixel-size"
-                className="overflow-hidden rounded-lg bg-surface-1"
+                className="overflow-hidden rounded-lg border border-line bg-surface-1"
               >
                 <LibrarySidebar />
               </Panel>
@@ -363,6 +363,7 @@ export function WorkspaceLayout(): React.JSX.Element {
                           }}
                           className={cn(
                             'rounded-lg bg-surface-1',
+                            viewMode !== 'storyboard' && 'border border-line',
                             isModeTransitioning && 'transition-[flex-grow] duration-[180ms] ease-out',
                           )}
                         >
@@ -385,6 +386,7 @@ export function WorkspaceLayout(): React.JSX.Element {
                           collapsedSize={0}
                           className={cn(
                             'overflow-hidden rounded-lg bg-surface-1',
+                            viewMode !== 'monitor' && 'border border-line',
                             isModeTransitioning && 'transition-[flex-grow] duration-[180ms] ease-out',
                           )}
                         >
@@ -400,7 +402,7 @@ export function WorkspaceLayout(): React.JSX.Element {
                       defaultSize={`${clampedTimeline}%`}
                       minSize="22%"
                       maxSize="65%"
-                      className="overflow-hidden rounded-lg bg-surface-1"
+                      className="overflow-hidden rounded-lg border border-line bg-surface-1"
                     >
                       <TimelineDeck />
                     </Panel>
@@ -410,7 +412,7 @@ export function WorkspaceLayout(): React.JSX.Element {
 
               {/* Active Job Live Preview Overlay (does not unmount VideoStage underneath) */}
               {selectedJobId && (
-                <div className="absolute inset-0 z-20 overflow-hidden rounded-lg bg-surface-1">
+                <div className="absolute inset-0 z-20 overflow-hidden rounded-lg border border-line bg-surface-1">
                   <JobProgressView jobId={selectedJobId} />
                 </div>
               )}
@@ -428,7 +430,7 @@ export function WorkspaceLayout(): React.JSX.Element {
                 minSize={260}
                 maxSize={420}
                 groupResizeBehavior="preserve-pixel-size"
-                className="overflow-hidden rounded-lg bg-surface-1"
+                className="overflow-hidden rounded-lg border border-line bg-surface-1"
               >
                 <InspectorPanel />
               </Panel>

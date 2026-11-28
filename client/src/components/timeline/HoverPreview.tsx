@@ -134,7 +134,7 @@ export const HoverPreview = React.memo(function HoverPreview({
     >
       {/* Sprite frame thumbnail */}
       <div
-        className="relative bg-app"
+        className="relative bg-stage"
         style={{
           width: PREVIEW_W,
           height: PREVIEW_H,

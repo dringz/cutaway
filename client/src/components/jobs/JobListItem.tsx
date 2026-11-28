@@ -7,6 +7,7 @@ import { isJobTerminal, useJobsStore, type JobItem } from '@/state/jobsStore';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { LiveBarcode } from './LiveBarcode';
 
 export interface JobListItemProps {
@@ -198,16 +199,20 @@ export const JobListItem = React.memo(function JobListItem({
             >
               {isRunning && (
                 <Popover open={confirmOpen} onOpenChange={setConfirmOpen}>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={t('jobs:cancel')}
-                      title={t('jobs:cancel')}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                  </PopoverTrigger>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={t('jobs:cancel')}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">{t('jobs:cancel')}</TooltipContent>
+                  </Tooltip>
                   <PopoverContent
                     align="end"
                     className="w-64 space-y-3 p-3"
@@ -245,45 +250,56 @@ export const JobListItem = React.memo(function JobListItem({
               )}
 
               {isImmediateCancel && (
-                <button
-                  type="button"
-                  aria-label={t('jobs:cancel')}
-                  title={t('jobs:cancel')}
-                  onClick={() => void cancelJob(job.jobId)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('jobs:cancel')}
+                      onClick={() => void cancelJob(job.jobId)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t('jobs:cancel')}</TooltipContent>
+                </Tooltip>
               )}
 
               {canRetry && (
-                <button
-                  type="button"
-                  aria-label={t('jobs:retry')}
-                  title={t('jobs:retry')}
-                  onClick={() => void retryJob(job.jobId)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                >
-                  <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('jobs:retry')}
+                      onClick={() => void retryJob(job.jobId)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t('jobs:retry')}</TooltipContent>
+                </Tooltip>
               )}
 
               {terminal && (
-                <button
-                  type="button"
-                  aria-label={t('jobs:dismiss')}
-                  title={t('jobs:dismiss')}
-                  onClick={() => void dismissJob(job.jobId)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('jobs:dismiss')}
+                      onClick={() => void dismissJob(job.jobId)}
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t('jobs:dismiss')}</TooltipContent>
+                </Tooltip>
               )}
             </div>
           </div>
 
           <div
-            title={statusLine}
             className={cn(
               'mt-0.5 truncate text-[12px] tabular-nums leading-snug',
               job.stage === 'error'

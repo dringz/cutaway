@@ -214,7 +214,7 @@ const ShotCard = React.memo(function ShotCard({
           <div
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
-            className="relative aspect-video w-full overflow-hidden bg-app"
+            className="relative aspect-video w-full overflow-hidden bg-stage"
             style={getSpriteFrameResponsiveStyle(displayedTime, analysis.sprite)}
           >
             {/* Optional subtle duration tint overlay */}

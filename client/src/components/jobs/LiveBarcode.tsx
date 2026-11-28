@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { ColorBarcodeBin } from '@shared/types';
 import { cn } from '@/lib/utils';
+import { usePrefsStore } from '@/state/prefsStore';
 
 export interface LiveBarcodeProps {
   bins?: ColorBarcodeBin[];
@@ -22,6 +23,7 @@ export const LiveBarcode = React.memo(function LiveBarcode({
   height = 8,
   className,
 }: LiveBarcodeProps): React.JSX.Element {
+  const theme = usePrefsStore((s) => s.theme);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [size, setSize] = React.useState<{ width: number; height: number }>({
@@ -102,7 +104,7 @@ export const LiveBarcode = React.memo(function LiveBarcode({
     }
 
     ctx.restore();
-  }, [bins, progress, size.width, size.height]);
+  }, [bins, progress, size.width, size.height, theme]);
 
   return (
     <div

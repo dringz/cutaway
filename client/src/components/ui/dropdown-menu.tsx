@@ -19,8 +19,8 @@ export const DropdownMenuSubTrigger = React.forwardRef<
   <DropdownMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      'flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] text-fg-1 outline-none transition-colors',
-      'data-[highlighted]:bg-surface-3 data-[state=open]:bg-surface-3',
+      'flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] text-fg-1 outline-none',
+      'data-[highlighted]:bg-menu-highlight data-[state=open]:bg-menu-highlight',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       inset && 'pl-7',
       className,
@@ -41,7 +41,7 @@ export const DropdownMenuSubContent = React.forwardRef<
     <DropdownMenuPrimitive.SubContent
       ref={ref}
       className={cn(
-        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-surface-2 p-1 text-fg-1 shadow-xl cs-menu-motion',
+        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl cs-menu-motion',
         className,
       )}
       {...props}
@@ -59,7 +59,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-surface-2 p-1 text-fg-1 shadow-xl cs-menu-motion',
+        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl cs-menu-motion',
         className,
       )}
       {...props}
@@ -78,10 +78,10 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] outline-none transition-colors',
+      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] outline-none',
       destructive
-        ? 'text-cut data-[highlighted]:bg-cut/14 data-[highlighted]:text-cut'
-        : 'text-fg-1 data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1',
+        ? 'text-cut data-[highlighted]:bg-cut/18 data-[highlighted]:text-cut'
+        : 'text-fg-1 data-[highlighted]:bg-menu-highlight data-[highlighted]:text-fg-1',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       inset && 'pl-7',
       className,
@@ -99,8 +99,8 @@ export const DropdownMenuCheckboxItem = React.forwardRef<
     ref={ref}
     checked={checked}
     className={cn(
-      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none transition-colors',
-      'data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1',
+      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none',
+      'data-[highlighted]:bg-menu-highlight data-[highlighted]:text-fg-1',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       className,
     )}
@@ -123,8 +123,8 @@ export const DropdownMenuRadioItem = React.forwardRef<
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none transition-colors',
-      'data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1',
+      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none',
+      'data-[highlighted]:bg-menu-highlight data-[highlighted]:text-fg-1',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       className,
     )}

@@ -3,6 +3,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 
 export type LanguagePref = 'system' | 'en' | 'zh-CN';
 export type DensityPref = 'comfortable' | 'compact';
+export type ThemePref = 'paper' | 'mist' | 'graphite' | 'obsidian';
 export type ViewMode = 'workbench' | 'storyboard' | 'monitor';
 export type TimelinePreset = 'overview' | 'pacing' | 'review' | 'all' | 'custom';
 export type TimelineLaneKey = 'shots' | 'pacing' | 'audio' | 'detection' | 'color';
@@ -49,6 +50,8 @@ export const DEFAULT_INSPECTOR_COLLAPSED: InspectorCollapsedState = {
 export interface PrefsData {
   language: LanguagePref;
   density: DensityPref;
+  theme: ThemePref;
+  pointerCursor: boolean;
   viewMode: ViewMode;
   showLibrary: boolean;
   showInspector: boolean;
@@ -70,6 +73,9 @@ export interface PrefsData {
 export interface PrefsStore extends PrefsData {
   setLanguage: (language: LanguagePref) => void;
   setDensity: (density: DensityPref) => void;
+  setTheme: (theme: ThemePref) => void;
+  setPointerCursor: (enabled: boolean) => void;
+  togglePointerCursor: () => void;
   setViewMode: (viewMode: ViewMode) => void;
   setShowLibrary: (show: boolean) => void;
   toggleLibrary: () => void;
@@ -98,6 +104,8 @@ export interface PrefsStore extends PrefsData {
 const DEFAULT_PREFS: PrefsData = {
   language: 'system',
   density: 'comfortable',
+  theme: 'obsidian',
+  pointerCursor: false,
   viewMode: 'workbench',
   showLibrary: true,
   showInspector: true,
@@ -119,6 +127,16 @@ const DEFAULT_PREFS: PrefsData = {
 export function applyDensityToDom(density: DensityPref): void {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.density = density;
+}
+
+export function applyThemeToDom(theme: ThemePref): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.theme = theme;
+}
+
+export function applyPointerCursorToDom(pointerCursor: boolean): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.pointerCursor = pointerCursor ? 'true' : 'false';
 }
 
 function detectMatchingPreset(lanes: VisibleLanes): TimelinePreset {
@@ -162,6 +180,23 @@ export const usePrefsStore = create<PrefsStore>()(
         applyDensityToDom(density);
         set({ density });
       },
+
+      setTheme: (theme) => {
+        applyThemeToDom(theme);
+        set({ theme });
+      },
+
+      setPointerCursor: (pointerCursor) => {
+        applyPointerCursorToDom(pointerCursor);
+        set({ pointerCursor });
+      },
+
+      togglePointerCursor: () =>
+        set((s) => {
+          const next = !s.pointerCursor;
+          applyPointerCursorToDom(next);
+          return { pointerCursor: next };
+        }),
 
       setViewMode: (viewMode) => set({ viewMode }),
 
@@ -253,6 +288,8 @@ export const usePrefsStore = create<PrefsStore>()(
 
       resetPrefs: () => {
         applyDensityToDom(DEFAULT_PREFS.density);
+        applyThemeToDom(DEFAULT_PREFS.theme);
+        applyPointerCursorToDom(DEFAULT_PREFS.pointerCursor);
         set({
           ...DEFAULT_PREFS,
           visibleLanes: { ...TIMELINE_PRESET_LANES.overview },
@@ -268,6 +305,8 @@ export const usePrefsStore = create<PrefsStore>()(
       partialize: (state): PrefsData => ({
         language: state.language,
         density: state.density,
+        theme: state.theme,
+        pointerCursor: state.pointerCursor,
         viewMode: state.viewMode,
         showLibrary: state.showLibrary,
         showInspector: state.showInspector,
@@ -288,6 +327,8 @@ export const usePrefsStore = create<PrefsStore>()(
       onRehydrateStorage: () => (state) => {
         if (state) {
           applyDensityToDom(state.density);
+          applyThemeToDom(state.theme);
+          applyPointerCursorToDom(state.pointerCursor);
         }
       },
     },

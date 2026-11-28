@@ -19,8 +19,8 @@ export const ContextMenuSubTrigger = React.forwardRef<
   <ContextMenuPrimitive.SubTrigger
     ref={ref}
     className={cn(
-      'flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] text-fg-1 outline-none transition-colors',
-      'data-[highlighted]:bg-surface-3 data-[state=open]:bg-surface-3',
+      'flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] text-fg-1 outline-none',
+      'data-[highlighted]:bg-menu-highlight data-[state=open]:bg-menu-highlight',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       inset && 'pl-7',
       className,
@@ -41,7 +41,7 @@ export const ContextMenuSubContent = React.forwardRef<
     <ContextMenuPrimitive.SubContent
       ref={ref}
       className={cn(
-        'z-50 min-w-[180px] overflow-hidden rounded-md border border-line-strong bg-surface-2 p-1 text-fg-1 shadow-xl cs-menu-motion',
+        'z-50 min-w-[180px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl',
         className,
       )}
       {...props}
@@ -58,7 +58,7 @@ export const ContextMenuContent = React.forwardRef<
     <ContextMenuPrimitive.Content
       ref={ref}
       className={cn(
-        'z-50 min-w-[200px] overflow-hidden rounded-md border border-line-strong bg-surface-2 p-1 text-fg-1 shadow-xl cs-menu-motion',
+        'z-50 min-w-[200px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl',
         className,
       )}
       {...props}
@@ -77,10 +77,10 @@ export const ContextMenuItem = React.forwardRef<
   <ContextMenuPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] outline-none transition-colors',
+      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm px-2.5 text-[13px] outline-none',
       destructive
-        ? 'text-cut data-[highlighted]:bg-cut/14 data-[highlighted]:text-cut'
-        : 'text-fg-1 data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1',
+        ? 'text-cut data-[highlighted]:bg-cut/18 data-[highlighted]:text-cut'
+        : 'text-fg-1 data-[highlighted]:bg-menu-highlight data-[highlighted]:text-fg-1',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       inset && 'pl-7',
       className,
@@ -92,24 +92,38 @@ ContextMenuItem.displayName = ContextMenuPrimitive.Item.displayName;
 
 export const ContextMenuCheckboxItem = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.CheckboxItem>,
-  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.CheckboxItem>
->(({ className, children, checked, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.CheckboxItem> & {
+    /** Optional icon rendered in the standard icon slot when unchecked (replaces inset gutter). */
+    icon?: React.ReactNode;
+  }
+>(({ className, children, checked, icon, ...props }, ref) => (
   <ContextMenuPrimitive.CheckboxItem
     ref={ref}
     checked={checked}
     className={cn(
-      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none transition-colors',
-      'data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1',
+      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm text-[13px] text-fg-1 outline-none',
+      icon ? 'px-2.5' : 'pl-7 pr-2.5',
+      'data-[highlighted]:bg-menu-highlight data-[highlighted]:text-fg-1',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       className,
     )}
     {...props}
   >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-      <ContextMenuPrimitive.ItemIndicator>
-        <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
-      </ContextMenuPrimitive.ItemIndicator>
-    </span>
+    {icon ? (
+      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+        {checked === true ? (
+          <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+        ) : (
+          icon
+        )}
+      </span>
+    ) : (
+      <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+        <ContextMenuPrimitive.ItemIndicator>
+          <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+        </ContextMenuPrimitive.ItemIndicator>
+      </span>
+    )}
     {children}
   </ContextMenuPrimitive.CheckboxItem>
 ));
@@ -122,8 +136,8 @@ export const ContextMenuRadioItem = React.forwardRef<
   <ContextMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none transition-colors',
-      'data-[highlighted]:bg-surface-3 data-[highlighted]:text-fg-1',
+      'relative flex h-[30px] cursor-pointer select-none items-center gap-2 rounded-sm pl-7 pr-2.5 text-[13px] text-fg-1 outline-none',
+      'data-[highlighted]:bg-menu-highlight data-[highlighted]:text-fg-1',
       'data-[disabled]:pointer-events-none data-[disabled]:text-fg-disabled',
       className,
     )}

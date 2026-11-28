@@ -68,8 +68,10 @@ export function TopBar(): React.JSX.Element {
 
   React.useEffect(() => {
     if (isEditingTitle) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      });
     }
   }, [isEditingTitle]);
 
@@ -97,7 +99,7 @@ export function TopBar(): React.JSX.Element {
   const downloadPct = Math.round(modelStatus?.progress ?? 0);
 
   return (
-    <header className="flex h-[var(--topbar-h)] shrink-0 items-center justify-between gap-2 rounded-lg bg-surface-1 px-2.5 select-none">
+    <header className="flex h-[var(--topbar-h)] shrink-0 items-center justify-between gap-2 rounded-lg border border-line bg-surface-1 px-2.5 select-none">
       {/* Left: Brand mark + App Menubar */}
       <div className="flex min-w-0 shrink-0 items-center gap-1.5">
         <div

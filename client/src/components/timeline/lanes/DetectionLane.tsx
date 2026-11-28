@@ -8,6 +8,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { usePrefsStore } from '@/state/prefsStore';
 import { getSafeCanvasDpr, readCssToken } from '../lanePresets';
 
 export interface DetectionLaneProps {
@@ -49,6 +50,7 @@ export const DetectionLane = React.memo(function DetectionLane({
   renderGeneralMenuItems,
 }: DetectionLaneProps): React.JSX.Element {
   const { t } = useTranslation(['timeline', 'menu']);
+  const theme = usePrefsStore((s) => s.theme);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -159,7 +161,7 @@ export const DetectionLane = React.memo(function DetectionLane({
     }
     ctx.stroke();
     ctx.restore();
-  }, [predictions, threshold, trackWidth, height, plotHeight, baseY]);
+  }, [predictions, threshold, trackWidth, height, plotHeight, baseY, theme]);
 
   const handleThresholdPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {

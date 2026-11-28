@@ -5,6 +5,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  Download,
+  Gauge,
   GripHorizontal,
   Pause,
   PictureInPicture2,
@@ -119,7 +122,7 @@ function VideoHud({
       onPointerEnter={() => onHudHoverChange(true)}
       onPointerLeave={() => onHudHoverChange(false)}
       className={cn(
-        'absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md border border-line-strong bg-app/85 px-2.5 py-1.5 backdrop-blur-md transition-opacity duration-200',
+        'absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md border border-line-strong bg-menu-bg/90 px-2.5 py-1.5 shadow-lg backdrop-blur-md transition-opacity duration-200',
         visible ? 'opacity-100' : 'pointer-events-none opacity-0',
       )}
     >
@@ -167,12 +170,12 @@ function SpriteFallback({
 }): React.JSX.Element {
   const currentTime = usePlaybackStore((s) => s.currentTime);
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center bg-app p-6">
+    <div className="absolute inset-0 z-10 flex items-center justify-center bg-stage p-6">
       <div
         className="relative aspect-video w-full max-w-[720px] overflow-hidden rounded-md border border-line-strong"
         style={getSpriteFrameResponsiveStyle(currentTime, analysis.sprite)}
       >
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-app/70 px-4 text-center backdrop-blur-[2px]">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-1/85 px-4 text-center backdrop-blur-[2px]">
           <AlertTriangle className="h-5 w-5 text-warning" strokeWidth={1.75} />
           <p className="text-[13px] font-medium text-fg-1">{message}</p>
           <p className="max-w-full truncate font-mono text-[12px] text-fg-2">
@@ -244,6 +247,7 @@ function VideoContextMenuItems({
   shots: ShotSegment[];
 }): React.JSX.Element {
   const { t } = useTranslation(['menu']);
+  const isPlaying = usePlaybackStore((s) => s.isPlaying);
   const loopActiveShot = usePlaybackStore((s) => s.loopActiveShot);
   const playbackRate = usePlaybackStore((s) => s.playbackRate);
   const currentTime = usePlaybackStore((s) => s.currentTime);
@@ -274,6 +278,11 @@ function VideoContextMenuItems({
   return (
     <ContextMenuContent>
       <ContextMenuItem onSelect={() => executeCommand('playback.toggle')}>
+        {isPlaying ? (
+          <Pause className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+        ) : (
+          <Play className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+        )}
         <span>{t('menu:context.playPause')}</span>
         <ContextMenuShortcut>{formatShortcut('Space')}</ContextMenuShortcut>
       </ContextMenuItem>
@@ -281,12 +290,14 @@ function VideoContextMenuItems({
       <ContextMenuCheckboxItem
         checked={loopActiveShot}
         onCheckedChange={() => executeCommand('playback.toggleLoop')}
+        icon={<Repeat className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />}
       >
         <span>{t('menu:context.loopCurrentShot')}</span>
         <ContextMenuShortcut>{formatShortcut('L')}</ContextMenuShortcut>
       </ContextMenuCheckboxItem>
 
       <ContextMenuItem onSelect={() => executeCommand('edit.toggleCut')}>
+        <Scissors className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
         <span>
           {isNearCut ? t('menu:context.removeCutHere') : t('menu:context.addCutHere')}
         </span>
@@ -296,15 +307,20 @@ function VideoContextMenuItems({
       <ContextMenuSeparator />
 
       <ContextMenuItem onSelect={handleCopyTimecode}>
+        <Copy className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
         <span>{t('menu:context.copyTimecode')}</span>
       </ContextMenuItem>
 
       <ContextMenuItem onSelect={handleSaveFrame}>
+        <Download className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
         <span>{t('menu:context.saveCurrentFrame')}</span>
       </ContextMenuItem>
 
       <ContextMenuSub>
-        <ContextMenuSubTrigger>{t('menu:submenus.playbackRate')}</ContextMenuSubTrigger>
+        <ContextMenuSubTrigger>
+          <Gauge className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+          <span>{t('menu:submenus.playbackRate')}</span>
+        </ContextMenuSubTrigger>
         <ContextMenuSubContent>
           <ContextMenuRadioGroup
             value={String(playbackRate)}
@@ -886,7 +902,7 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
               onPointerMove={!floatingMini ? bumpHudActivity : undefined}
               onPointerEnter={!floatingMini ? bumpHudActivity : undefined}
               className={cn(
-                'group relative flex w-full items-center justify-center overflow-hidden bg-app',
+                'group relative flex w-full items-center justify-center overflow-hidden bg-stage',
                 floatingMini ? 'aspect-video' : 'min-h-0 flex-1',
               )}
             >

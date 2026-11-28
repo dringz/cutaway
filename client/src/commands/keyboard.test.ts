@@ -36,6 +36,8 @@ function makeCtx(overrides?: Partial<CommandContext>): CommandContext {
     showLibrary: true,
     showInspector: true,
     density: 'comfortable',
+    theme: 'obsidian',
+    pointerCursor: false,
     language: 'system',
     timelinePreset: 'overview',
     canUndo: true,

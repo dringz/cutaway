@@ -11,6 +11,7 @@
   --control-md: 32px;
   --panel-pad: 16px;
   --section-gap: 24px;
+  --section-py: 16px;
   --panel-gap: 6px;
   --library-w: 288px;
   --inspector-w: 320px;
@@ -23,16 +24,13 @@
   --control-md: 28px;
   --panel-pad: 12px;
   --section-gap: 16px;
+  --section-py: 12px;
   --panel-gap: 6px;
   --library-w: 252px;
   --inspector-w: 296px;
 }
 
 @layer base {
-  :root {
-    color-scheme: dark;
-  }
-
   html,
   body,
   #root {
@@ -67,10 +65,10 @@
   }
 }
 
-/* Subtle dark scrollbars */
+/* Subtle theme-aware scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.12) transparent;
+  scrollbar-color: var(--color-scrollbar) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -83,16 +81,21 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgb(255 255 255 / 0.12);
+  background-color: var(--color-scrollbar);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(255 255 255 / 0.22);
+  background-color: var(--color-scrollbar-hover);
 }
 
 *::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* Native desktop cursor mode (pointer cursor disabled by default unless opted in) */
+:root:not([data-pointer-cursor="true"]) .cursor-pointer {
+  cursor: default;
 }
 
 /* Tabular numbers helper for timecodes & telemetry */

@@ -22,6 +22,7 @@ import { useJobsStore, type JobItem } from '@/state/jobsStore';
 import { useUIStore } from '@/state/uiStore';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -112,6 +113,7 @@ export function LibrarySidebar(): React.JSX.Element {
 
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const renameInputRef = React.useRef<HTMLInputElement>(null);
+  const pendingRenameFocusIdRef = React.useRef<string | null>(null);
   const prefetchCancelMapRef = React.useRef<Map<string, () => void>>(new Map());
 
   React.useEffect(() => {
@@ -124,7 +126,7 @@ export function LibrarySidebar(): React.JSX.Element {
   }, [librarySearchOpen, librarySearchFocusSeq]);
 
   React.useEffect(() => {
-    if (renamingId) {
+    if (renamingId && pendingRenameFocusIdRef.current !== renamingId) {
       requestAnimationFrame(() => {
         renameInputRef.current?.focus();
         renameInputRef.current?.select();
@@ -189,17 +191,20 @@ export function LibrarySidebar(): React.JSX.Element {
     return list;
   }, [summaries, query, sortBy, i18n.language]);
 
-  const startRename = (item: AnalysisSummary) => {
+  const startRename = (item: AnalysisSummary, fromContextMenu = false) => {
+    pendingRenameFocusIdRef.current = fromContextMenu ? item.id : null;
     setRenamingId(item.id);
     setRenameDraft(item.title);
   };
 
   const cancelRename = () => {
+    pendingRenameFocusIdRef.current = null;
     setRenamingId(null);
     setRenameDraft('');
   };
 
   const commitRename = async (item: AnalysisSummary) => {
+    pendingRenameFocusIdRef.current = null;
     const trimmed = renameDraft.trim();
     setRenamingId(null);
     setRenameDraft('');
@@ -258,7 +263,7 @@ export function LibrarySidebar(): React.JSX.Element {
   return (
     <aside className="flex h-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
       {/* Header */}
-      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 px-[var(--panel-pad)]">
+      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 border-b border-line px-[var(--panel-pad)]">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 className="truncate text-[13px] font-semibold text-fg-1">
             {t('library:title')}
@@ -269,32 +274,40 @@ export function LibrarySidebar(): React.JSX.Element {
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={handleToggleSearch}
-            aria-label={t('common:search')}
-            title={t('common:search')}
-            className={cn(
-              'inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm transition-colors cursor-pointer',
-              librarySearchOpen
-                ? 'bg-accent-soft text-accent'
-                : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
-            )}
-          >
-            <Search className="h-4 w-4" strokeWidth={1.75} />
-          </button>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <Tooltip>
+            <TooltipTrigger asChild>
               <button
                 type="button"
-                aria-label={t('library:sort.label')}
-                title={t('library:sort.label')}
-                className="inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                onClick={handleToggleSearch}
+                aria-label={t('common:search')}
+                className={cn(
+                  'inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm transition-colors cursor-pointer',
+                  librarySearchOpen
+                    ? 'bg-accent-soft text-accent'
+                    : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
+                )}
               >
-                <ArrowUpDown className="h-4 w-4" strokeWidth={1.75} />
+                <Search className="h-4 w-4" strokeWidth={1.75} />
               </button>
-            </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('common:search')}</TooltipContent>
+          </Tooltip>
+
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('library:sort.label')}
+                    className="inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                  >
+                    <ArrowUpDown className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('library:sort.label')}</TooltipContent>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuRadioGroup
                 value={sortBy}
@@ -313,7 +326,7 @@ export function LibrarySidebar(): React.JSX.Element {
 
       {/* Expandable Search Bar */}
       {librarySearchOpen && (
-        <div className="shrink-0 px-[var(--panel-pad)] pb-2">
+        <div className="shrink-0 px-[var(--panel-pad)] pt-2 pb-1">
           <div className="relative flex items-center">
             <Search
               className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-fg-3"
@@ -433,142 +446,172 @@ export function LibrarySidebar(): React.JSX.Element {
 
                     return (
                       <ContextMenu key={item.id}>
-                        <ContextMenuTrigger asChild>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            title={tooltipText}
-                            onClick={() => {
-                              if (isRenaming) return;
-                              void selectAnalysis(item.id);
-                            }}
-                            onKeyDown={(e) => {
-                              if (isRenaming) return;
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                void selectAnalysis(item.id);
-                              }
-                            }}
-                            onMouseEnter={() => {
-                              const cancel = prefetchAnalysis(item.id, 150);
-                              prefetchCancelMapRef.current.set(item.id, cancel);
-                            }}
-                            onMouseLeave={() => {
-                              const cancel = prefetchCancelMapRef.current.get(item.id);
-                              if (cancel) {
-                                cancel();
-                                prefetchCancelMapRef.current.delete(item.id);
-                              }
-                            }}
-                            className={cn(
-                              'group relative flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors cursor-pointer',
-                              isActive
-                                ? 'bg-accent-soft'
-                                : 'bg-transparent hover:bg-surface-2',
-                            )}
-                          >
-                            <div className="relative shrink-0">
-                              <CoverThumb id={item.id} title={item.title} />
-                              {isNewlyCompleted && (
-                                <span
-                                  title={t('library:newBadge')}
-                                  aria-label={t('library:newBadge')}
-                                  className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1"
-                                />
-                              )}
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
-                                {isRenaming ? (
-                                  <input
-                                    ref={renameInputRef}
-                                    type="text"
-                                    value={renameDraft}
-                                    onChange={(e) => setRenameDraft(e.target.value)}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onBlur={() => void commitRename(item)}
-                                    onKeyDown={(e) => {
-                                      e.stopPropagation();
-                                      if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        void commitRename(item);
-                                      } else if (e.key === 'Escape') {
-                                        e.preventDefault();
-                                        cancelRename();
-                                      }
-                                    }}
-                                    className="h-6 w-full rounded-sm border border-accent/60 bg-surface-2 px-1.5 text-[13px] font-medium text-fg-1 focus:outline-none select-text"
-                                  />
-                                ) : (
-                                  <>
+                        <Tooltip open={isRenaming ? false : undefined}>
+                          <TooltipTrigger asChild>
+                            <ContextMenuTrigger asChild>
+                              <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => {
+                                  if (isRenaming) return;
+                                  void selectAnalysis(item.id);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (isRenaming) return;
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    void selectAnalysis(item.id);
+                                  }
+                                }}
+                                onMouseEnter={() => {
+                                  const cancel = prefetchAnalysis(item.id, 150);
+                                  prefetchCancelMapRef.current.set(item.id, cancel);
+                                }}
+                                onMouseLeave={() => {
+                                  const cancel = prefetchCancelMapRef.current.get(item.id);
+                                  if (cancel) {
+                                    cancel();
+                                    prefetchCancelMapRef.current.delete(item.id);
+                                  }
+                                }}
+                                className={cn(
+                                  'group relative flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors cursor-pointer',
+                                  isActive
+                                    ? 'bg-accent-soft'
+                                    : 'bg-transparent hover:bg-surface-2',
+                                )}
+                              >
+                                <div className="relative shrink-0">
+                                  <CoverThumb id={item.id} title={item.title} />
+                                  {isNewlyCompleted && (
                                     <span
-                                      className={cn(
-                                        'truncate text-[13px] font-medium leading-snug',
-                                        isActive ? 'text-fg-1' : 'text-fg-1/90',
-                                      )}
-                                    >
-                                      {item.title}
-                                    </span>
-                                    {isPending && (
-                                      <Loader2
-                                        className="h-3.5 w-3.5 shrink-0 animate-spin text-accent"
-                                        strokeWidth={1.75}
+                                      aria-label={t('library:newBadge')}
+                                      className="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1"
+                                    />
+                                  )}
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    {isRenaming ? (
+                                      <input
+                                        ref={renameInputRef}
+                                        type="text"
+                                        value={renameDraft}
+                                        onChange={(e) => setRenameDraft(e.target.value)}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onBlur={() => {
+                                          if (pendingRenameFocusIdRef.current === item.id) return;
+                                          void commitRename(item);
+                                        }}
+                                        onKeyDown={(e) => {
+                                          e.stopPropagation();
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            void commitRename(item);
+                                          } else if (e.key === 'Escape') {
+                                            e.preventDefault();
+                                            cancelRename();
+                                          }
+                                        }}
+                                        className="h-6 w-full rounded-sm border border-accent/60 bg-surface-2 px-1.5 text-[13px] font-medium text-fg-1 focus:outline-none select-text"
                                       />
+                                    ) : (
+                                      <>
+                                        <span
+                                          className={cn(
+                                            'truncate text-[13px] font-medium leading-snug',
+                                            isActive ? 'text-fg-1' : 'text-fg-1/90',
+                                          )}
+                                        >
+                                          {item.title}
+                                        </span>
+                                        {isPending && (
+                                          <Loader2
+                                            className="h-3.5 w-3.5 shrink-0 animate-spin text-accent"
+                                            strokeWidth={1.75}
+                                          />
+                                        )}
+                                        {item.sourceType === 'local-path' && !isPending && (
+                                          <HardDrive
+                                            className="h-3 w-3 shrink-0 text-fg-3"
+                                            strokeWidth={1.75}
+                                          />
+                                        )}
+                                      </>
                                     )}
-                                    {item.sourceType === 'local-path' && !isPending && (
-                                      <HardDrive
-                                        className="h-3 w-3 shrink-0 text-fg-3"
-                                        strokeWidth={1.75}
-                                      />
-                                    )}
-                                  </>
+                                  </div>
+
+                                  <div className="mt-1 truncate font-mono text-[12px] tabular-nums leading-snug text-fg-2">
+                                    {t('library:itemMeta', {
+                                      duration: formatClockDuration(item.durationSec),
+                                      asl: item.asl.toFixed(1),
+                                    })}
+                                  </div>
+                                </div>
+
+                                {/* Hover Icon Actions (Rename / Immediate Soft-Delete) */}
+                                {!isRenaming && (
+                                  <div
+                                    className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-sm bg-surface-1/90 p-0.5 opacity-0 backdrop-blur-[2px] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <button
+                                          type="button"
+                                          aria-label={t('library:rename')}
+                                          onClick={() => startRename(item)}
+                                          className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                                        >
+                                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                        </button>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top">{t('library:rename')}</TooltipContent>
+                                    </Tooltip>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <button
+                                          type="button"
+                                          aria-label={t('library:delete')}
+                                          onClick={() => void deleteAnalysisById(item.id)}
+                                          className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
+                                        >
+                                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                        </button>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top">{t('library:delete')}</TooltipContent>
+                                    </Tooltip>
+                                  </div>
                                 )}
                               </div>
-
-                              <div className="mt-1 truncate font-mono text-[12px] tabular-nums leading-snug text-fg-2">
-                                {t('library:itemMeta', {
-                                  duration: formatClockDuration(item.durationSec),
-                                  asl: item.asl.toFixed(1),
-                                })}
-                              </div>
+                            </ContextMenuTrigger>
+                          </TooltipTrigger>
+                          <TooltipContent side="right" sideOffset={8}>
+                            <div className="max-w-[240px] space-y-0.5">
+                              <div className="truncate font-medium text-fg-1">{item.title}</div>
+                              <div className="text-[11px] text-fg-2">{tooltipText}</div>
                             </div>
+                          </TooltipContent>
+                        </Tooltip>
 
-                            {/* Hover Icon Actions (Rename / Immediate Soft-Delete) */}
-                            {!isRenaming && (
-                              <div
-                                className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-sm bg-surface-1/90 p-0.5 opacity-0 backdrop-blur-[2px] transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  aria-label={t('library:rename')}
-                                  title={t('library:rename')}
-                                  onClick={() => startRename(item)}
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={t('library:delete')}
-                                  title={t('library:delete')}
-                                  onClick={() => void deleteAnalysisById(item.id)}
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-cut cursor-pointer"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </ContextMenuTrigger>
-
-                        <ContextMenuContent>
+                        <ContextMenuContent
+                          onCloseAutoFocus={(e) => {
+                            if (pendingRenameFocusIdRef.current === item.id) {
+                              e.preventDefault();
+                              pendingRenameFocusIdRef.current = null;
+                              requestAnimationFrame(() => {
+                                renameInputRef.current?.focus();
+                                renameInputRef.current?.select();
+                              });
+                            }
+                          }}
+                        >
                           <ContextMenuItem onSelect={() => void selectAnalysis(item.id)}>
                             <FolderOpen className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
                             <span>{t('menu:context.open')}</span>
                           </ContextMenuItem>
-                          <ContextMenuItem onSelect={() => startRename(item)}>
+                          <ContextMenuItem onSelect={() => startRename(item, true)}>
                             <Pencil className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
                             <span>{t('menu:context.rename')}</span>
                           </ContextMenuItem>

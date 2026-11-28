@@ -204,7 +204,7 @@ export const ShotsLane = React.memo(function ShotsLane({
       <ContextMenuTrigger asChild>
         <div
           onContextMenu={handleContextMenu}
-          className="relative shrink-0 overflow-hidden border-b border-line bg-app"
+          className="relative shrink-0 overflow-hidden border-b border-line bg-surface-2/60"
           style={{ height, width: trackWidth }}
         >
           {/* Virtualized proportional shot strips */}
@@ -319,7 +319,7 @@ export const ShotsLane = React.memo(function ShotsLane({
                 style={{ left: seamX }}
               >
                 <span className="h-full w-px bg-transparent transition-colors group-hover/seam:w-[2px] group-hover/seam:bg-cut" />
-                <span className="absolute top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-cut text-[11px] font-semibold leading-none text-fg-1 shadow group-hover/seam:flex">
+                <span className="absolute top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-cut text-[11px] font-semibold leading-none text-white shadow group-hover/seam:flex">
                   ×
                 </span>
               </button>

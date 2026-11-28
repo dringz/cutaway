@@ -297,6 +297,41 @@ export function TimelineDeck(): React.JSX.Element {
     }
   }, []);
 
+  // Blank space below lanes: controls playhead on click/drag without showing HoverPreview
+  const handleBlankPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      const t = clientXToTime(e.clientX);
+      setHover(null);
+      if (e.shiftKey) {
+        const frame = Math.max(1, Math.min(totalFrames - 1, Math.round(t * safeFps)));
+        useAnalysisStore.getState().toggleCutAtFrame(frame);
+        return;
+      }
+      e.currentTarget.setPointerCapture(e.pointerId);
+      isScrubbingRef.current = true;
+      handleSeek(t, false);
+    },
+    [clientXToTime, totalFrames, safeFps, handleSeek],
+  );
+
+  const handleBlankPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (isScrubbingRef.current) {
+        const t = clientXToTime(e.clientX);
+        handleSeek(t, false);
+      }
+    },
+    [clientXToTime, handleSeek],
+  );
+
+  const handleBlankPointerUp = useCallback((e: React.PointerEvent<HTMLElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    isScrubbingRef.current = false;
+  }, []);
+
   const captureContextPoint = useCallback(
     (clientX: number) => {
       const timeSec = clientXToTime(clientX);
@@ -447,7 +482,7 @@ export function TimelineDeck(): React.JSX.Element {
   );
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-surface-1 text-fg-1 select-none">
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface-1 text-fg-1 select-none">
       {/* Timeline Toolbar (44px comfortable / 36px compact) */}
       <TimelineToolbar
         timelinePreset={timelinePreset}
@@ -469,131 +504,155 @@ export function TimelineDeck(): React.JSX.Element {
         onPointerMove={handleScrollAreaPointerMove}
         onPointerUp={handleScrollAreaPointerUp}
         onPointerCancel={handleScrollAreaPointerUp}
-        className="relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-app"
+        className="relative min-h-0 flex-1 overflow-x-auto overflow-y-auto bg-surface-1"
       >
-        <div className="flex min-w-full" style={{ width: GUTTER_WIDTH + trackWidth }}>
+        <div className="flex min-h-full min-w-full" style={{ width: GUTTER_WIDTH + trackWidth }}>
           {/* Sticky 96px Left Gutter */}
           <TimelineGutter visibleLanes={visibleLanes} laneHeights={laneHeights} />
 
           {/* Synchronized Tracks Stack */}
           <div
             ref={tracksAreaRef}
-            onMouseMove={handleTracksMouseMove}
-            onMouseLeave={handleTracksMouseLeave}
-            className="relative flex shrink-0 flex-col"
+            className="relative flex min-h-full shrink-0 flex-col"
             style={{ width: trackWidth }}
           >
-            {/* Row 0: Ruler Lane (always visible) */}
-            {wrapGeneralContextMenu(
-              <RulerLane
-                trackWidth={trackWidth}
-                safeDuration={safeDuration}
-                safeFps={safeFps}
-                rulerTicks={rulerTicks}
-                manualCutFrames={manualCutFrames}
-                onPointerDown={handleTrackPointerDown}
-                onPointerMove={handleTrackPointerMove}
-                onPointerUp={handleTrackPointerUp}
-                onSeekToSec={handleSeekSimple}
-              />,
-            )}
-
-            {/* Row 1: Shots Lane (primary visual focus, virtualized) */}
-            {visibleLanes.shots && (
-              <ShotsLane
-                sprite={analysis.sprite}
-                barcode={analysis.barcode}
-                shots={shots}
-                notes={analysis.notes}
-                safeDuration={safeDuration}
-                safeFps={safeFps}
-                totalFrames={totalFrames}
-                trackWidth={trackWidth}
-                height={shotsRowHeight}
-                visibleStartX={visibleStartX}
-                visibleEndX={visibleEndX}
-                activeBucket={activeBucket}
-                clientXToTime={clientXToTime}
-                onSelectShot={handleSelectShot}
-                onLoopShot={handleLoopShot}
-                onEditNote={handleEditNote}
-                onToggleCutAtFrame={handleToggleCutAtFrame}
-                onAddCutAtFrame={handleAddCutAtFrame}
-                onRemoveCutAtFrame={handleRemoveCutAtFrame}
-                onMergeWithNextShot={handleMergeWithNextShot}
-                onDeleteShotStartCut={handleDeleteShotStartCut}
-                onFilterSameBucket={handleFilterSameBucket}
-                onCopyText={handleCopyText}
-                onSaveMidpointFrame={handleSaveMidpointFrame}
-                onCaptureContextPoint={captureContextPoint}
-                onContextMenuOpenChange={handleContextMenuOpenChange}
-                renderGeneralMenuItems={renderGeneralMenuItems}
-              />
-            )}
-
-            {/* Row 2: Pacing Lane */}
-            {visibleLanes.pacing &&
-              wrapGeneralContextMenu(
-                <PacingLane
-                  pacingCurve={pacingCurve}
-                  curveMode={pacingMetric}
+            {/* Active Lanes Stack (hovering lanes shows HoverPreview) */}
+            <div
+              onMouseMove={handleTracksMouseMove}
+              onMouseLeave={handleTracksMouseLeave}
+              className="flex shrink-0 flex-col"
+            >
+              {/* Row 0: Ruler Lane (always visible) */}
+              {wrapGeneralContextMenu(
+                <RulerLane
+                  trackWidth={trackWidth}
                   safeDuration={safeDuration}
-                  trackWidth={trackWidth}
-                  height={pacingRowHeight}
+                  safeFps={safeFps}
+                  rulerTicks={rulerTicks}
+                  manualCutFrames={manualCutFrames}
                   onPointerDown={handleTrackPointerDown}
                   onPointerMove={handleTrackPointerMove}
                   onPointerUp={handleTrackPointerUp}
+                  onSeekToSec={handleSeekSimple}
                 />,
               )}
 
-            {/* Row 3: Audio Lane */}
-            {visibleLanes.audio &&
-              wrapGeneralContextMenu(
-                <AudioLane
-                  audio={analysis.audio}
-                  maxAudioRms={maxAudioRms}
-                  trackWidth={trackWidth}
-                  height={audioRowHeight}
-                  onPointerDown={handleTrackPointerDown}
-                  onPointerMove={handleTrackPointerMove}
-                  onPointerUp={handleTrackPointerUp}
-                />,
-              )}
-
-            {/* Row 4: Detection Lane (Canvas + draggable threshold line) */}
-            {visibleLanes.detection && (
-              <DetectionLane
-                predictions={analysis.predictions}
-                threshold={threshold}
-                trackWidth={trackWidth}
-                height={detectionRowHeight}
-                onPointerDown={handleTrackPointerDown}
-                onPointerMove={handleTrackPointerMove}
-                onPointerUp={handleTrackPointerUp}
-                onBeginThresholdGesture={handleBeginThresholdGesture}
-                onChangeThreshold={handleChangeThreshold}
-                onEndThresholdGesture={handleEndThresholdGesture}
-                onResetThreshold={handleResetThreshold}
-                onDraggingThresholdChange={setIsDraggingThreshold}
-                onCaptureContextPoint={captureContextPoint}
-                onContextMenuOpenChange={handleContextMenuOpenChange}
-                renderGeneralMenuItems={renderGeneralMenuItems}
-              />
-            )}
-
-            {/* Row 5: Color Barcode Lane (Canvas) */}
-            {visibleLanes.color &&
-              wrapGeneralContextMenu(
-                <ColorLane
+              {/* Row 1: Shots Lane (primary visual focus, virtualized) */}
+              {visibleLanes.shots && (
+                <ShotsLane
+                  sprite={analysis.sprite}
                   barcode={analysis.barcode}
+                  shots={shots}
+                  notes={analysis.notes}
+                  safeDuration={safeDuration}
+                  safeFps={safeFps}
+                  totalFrames={totalFrames}
                   trackWidth={trackWidth}
-                  stripHeight={colorStripHeight}
-                  rowHeight={colorRowHeight}
+                  height={shotsRowHeight}
+                  visibleStartX={visibleStartX}
+                  visibleEndX={visibleEndX}
+                  activeBucket={activeBucket}
+                  clientXToTime={clientXToTime}
+                  onSelectShot={handleSelectShot}
+                  onLoopShot={handleLoopShot}
+                  onEditNote={handleEditNote}
+                  onToggleCutAtFrame={handleToggleCutAtFrame}
+                  onAddCutAtFrame={handleAddCutAtFrame}
+                  onRemoveCutAtFrame={handleRemoveCutAtFrame}
+                  onMergeWithNextShot={handleMergeWithNextShot}
+                  onDeleteShotStartCut={handleDeleteShotStartCut}
+                  onFilterSameBucket={handleFilterSameBucket}
+                  onCopyText={handleCopyText}
+                  onSaveMidpointFrame={handleSaveMidpointFrame}
+                  onCaptureContextPoint={captureContextPoint}
+                  onContextMenuOpenChange={handleContextMenuOpenChange}
+                  renderGeneralMenuItems={renderGeneralMenuItems}
+                />
+              )}
+
+              {/* Row 2: Pacing Lane */}
+              {visibleLanes.pacing &&
+                wrapGeneralContextMenu(
+                  <PacingLane
+                    pacingCurve={pacingCurve}
+                    curveMode={pacingMetric}
+                    safeDuration={safeDuration}
+                    trackWidth={trackWidth}
+                    height={pacingRowHeight}
+                    onPointerDown={handleTrackPointerDown}
+                    onPointerMove={handleTrackPointerMove}
+                    onPointerUp={handleTrackPointerUp}
+                  />,
+                )}
+
+              {/* Row 3: Audio Lane */}
+              {visibleLanes.audio &&
+                wrapGeneralContextMenu(
+                  <AudioLane
+                    audio={analysis.audio}
+                    maxAudioRms={maxAudioRms}
+                    trackWidth={trackWidth}
+                    height={audioRowHeight}
+                    onPointerDown={handleTrackPointerDown}
+                    onPointerMove={handleTrackPointerMove}
+                    onPointerUp={handleTrackPointerUp}
+                  />,
+                )}
+
+              {/* Row 4: Detection Lane (Canvas + draggable threshold line) */}
+              {visibleLanes.detection && (
+                <DetectionLane
+                  predictions={analysis.predictions}
+                  threshold={threshold}
+                  trackWidth={trackWidth}
+                  height={detectionRowHeight}
                   onPointerDown={handleTrackPointerDown}
                   onPointerMove={handleTrackPointerMove}
                   onPointerUp={handleTrackPointerUp}
-                />,
+                  onBeginThresholdGesture={handleBeginThresholdGesture}
+                  onChangeThreshold={handleChangeThreshold}
+                  onEndThresholdGesture={handleEndThresholdGesture}
+                  onResetThreshold={handleResetThreshold}
+                  onDraggingThresholdChange={setIsDraggingThreshold}
+                  onCaptureContextPoint={captureContextPoint}
+                  onContextMenuOpenChange={handleContextMenuOpenChange}
+                  renderGeneralMenuItems={renderGeneralMenuItems}
+                />
               )}
+
+              {/* Row 5: Color Barcode Lane (Canvas) */}
+              {visibleLanes.color &&
+                wrapGeneralContextMenu(
+                  <ColorLane
+                    barcode={analysis.barcode}
+                    trackWidth={trackWidth}
+                    stripHeight={colorStripHeight}
+                    rowHeight={colorRowHeight}
+                    onPointerDown={handleTrackPointerDown}
+                    onPointerMove={handleTrackPointerMove}
+                    onPointerUp={handleTrackPointerUp}
+                  />,
+                )}
+            </div>
+
+            {/* Blank scrub space below lanes: scrubs playhead without triggering HoverPreview */}
+            <ContextMenu onOpenChange={handleContextMenuOpenChange}>
+              <ContextMenuTrigger asChild>
+                <div
+                  onContextMenu={(e: React.MouseEvent) => captureContextPoint(e.clientX)}
+                  onMouseEnter={() => {
+                    if (!isScrubbingRef.current) setHover(null);
+                  }}
+                  onPointerDown={handleBlankPointerDown}
+                  onPointerMove={handleBlankPointerMove}
+                  onPointerUp={handleBlankPointerUp}
+                  onPointerCancel={handleBlankPointerUp}
+                  className="flex-1 bg-surface-1"
+                  style={{ width: trackWidth }}
+                />
+              </ContextMenuTrigger>
+              <ContextMenuContent>{renderGeneralMenuItems()}</ContextMenuContent>
+            </ContextMenu>
 
             {/* Subtle Hover Crosshair Hairline */}
             {hoverX !== null && (

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { DEFAULT_CUT_CONFIG } from '@shared/analytics';
 import { cn } from '@/lib/utils';
+import { usePrefsStore } from '@/state/prefsStore';
 
 export interface LiveSpikesProps {
   spikes?: number[];
@@ -24,6 +25,7 @@ export const LiveSpikes = React.memo(function LiveSpikes({
   height = 136,
   className,
 }: LiveSpikesProps): React.JSX.Element {
+  const theme = usePrefsStore((s) => s.theme);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const [size, setSize] = React.useState<{ width: number; height: number }>({
@@ -197,7 +199,7 @@ export const LiveSpikes = React.memo(function LiveSpikes({
     }
 
     ctx.restore();
-  }, [spikes, progress, threshold, size.width, size.height]);
+  }, [spikes, progress, threshold, size.width, size.height, theme]);
 
   return (
     <div

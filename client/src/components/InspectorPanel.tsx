@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const PACING_WINDOWS = [5, 10, 15] as const;
 
@@ -66,7 +67,7 @@ const CurrentShotSection = React.memo(function CurrentShotSection({
   const activeNote = activeShot ? (notes[String(activeShot.index)] ?? '') : '';
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-3 px-[var(--panel-pad)] py-[var(--section-py)]">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-fg-1">
           {t('inspector:currentShot')}
@@ -197,7 +198,7 @@ export function InspectorPanel(): React.JSX.Element {
   if (!analysis || !metrics) {
     return (
       <aside className="flex h-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
-        <div className="flex h-[var(--toolbar-h)] shrink-0 items-center px-[var(--panel-pad)]">
+        <div className="flex h-[var(--toolbar-h)] shrink-0 items-center border-b border-line px-[var(--panel-pad)]">
           <h2 className="text-[13px] font-semibold text-fg-1">{t('inspector:title')}</h2>
         </div>
         <div className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-fg-3">
@@ -229,7 +230,7 @@ export function InspectorPanel(): React.JSX.Element {
   return (
     <aside className="flex h-full flex-col overflow-hidden rounded-lg bg-surface-1 select-none">
       {/* Header */}
-      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 px-[var(--panel-pad)]">
+      <div className="flex h-[var(--toolbar-h)] shrink-0 items-center justify-between gap-2 border-b border-line px-[var(--panel-pad)]">
         <h2 className="text-[13px] font-semibold text-fg-1">{t('inspector:title')}</h2>
         <span className="font-mono text-[12px] tabular-nums text-fg-3">
           {formatClockDuration(analysis.durationSec)}
@@ -237,32 +238,42 @@ export function InspectorPanel(): React.JSX.Element {
       </div>
 
       <ScrollArea className="flex-1 min-h-0">
-        <div className="space-y-[var(--section-gap)] p-[var(--panel-pad)] pt-2">
+        <div className="divide-y divide-line">
           {/* 1. Overview */}
-          <section className="space-y-3">
+          <section className="space-y-3 px-[var(--panel-pad)] py-[var(--section-py)] first:pt-3.5">
             <h3 className="text-[13px] font-semibold text-fg-1">
               {t('inspector:overview')}
             </h3>
 
             {/* 3 Hero KPIs — balanced 3-column row without heavy card borders */}
             <div className="grid grid-cols-3 gap-2">
-              <div title={t('inspector:aslFull')} className="min-w-0">
-                <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
-                  {formatDuration(metrics.asl)}
-                </div>
-                <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
-                  ASL
-                </div>
-              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="min-w-0">
+                    <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
+                      {formatDuration(metrics.asl)}
+                    </div>
+                    <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
+                      ASL
+                    </div>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('inspector:aslFull')}</TooltipContent>
+              </Tooltip>
 
-              <div title={t('inspector:cpmFull')} className="min-w-0">
-                <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
-                  {metrics.cpm.toFixed(1)}
-                </div>
-                <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
-                  CPM
-                </div>
-              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="min-w-0">
+                    <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
+                      {metrics.cpm.toFixed(1)}
+                    </div>
+                    <div className="mt-0.5 truncate text-[12px] leading-snug text-fg-2">
+                      CPM
+                    </div>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{t('inspector:cpmFull')}</TooltipContent>
+              </Tooltip>
 
               <div className="min-w-0">
                 <div className="font-mono text-[20px] font-semibold leading-tight tabular-nums text-fg-1">
@@ -309,7 +320,7 @@ export function InspectorPanel(): React.JSX.Element {
           </section>
 
           {/* 2. Duration Distribution */}
-          <section className="space-y-2.5">
+          <section className="space-y-2.5 px-[var(--panel-pad)] py-[var(--section-py)]">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-fg-1">
                 {t('inspector:durationDistribution')}
@@ -379,7 +390,7 @@ export function InspectorPanel(): React.JSX.Element {
           />
 
           {/* 4. Detection Parameters (collapsed by default) */}
-          <section>
+          <section className="px-[var(--panel-pad)] py-[var(--section-py)]">
             <CollapsibleSection
               title={t('inspector:detectionParams')}
               open={!inspectorCollapsed.detectionParams}
@@ -502,7 +513,7 @@ export function InspectorPanel(): React.JSX.Element {
           </section>
 
           {/* 5. Source File (collapsed by default) */}
-          <section>
+          <section className="px-[var(--panel-pad)] py-[var(--section-py)] last:pb-5">
             <CollapsibleSection
               title={t('inspector:sourceFile')}
               open={!inspectorCollapsed.sourceFile}

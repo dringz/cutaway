@@ -26,6 +26,13 @@ import {
 
 const PLAYBACK_RATES = [0.25, 0.5, 1, 1.5, 2] as const;
 
+const THEME_OPTIONS = [
+  { id: 'paper', labelKey: 'menu:commands.themePaper', bg: '#E2E6EE', surface: '#FAFBFD' },
+  { id: 'mist', labelKey: 'menu:commands.themeMist', bg: '#CCD1DC', surface: '#E4E7EE' },
+  { id: 'graphite', labelKey: 'menu:commands.themeGraphite', bg: '#1B1D22', surface: '#272A31' },
+  { id: 'obsidian', labelKey: 'menu:commands.themeObsidian', bg: '#07080B', surface: '#14161D' },
+] as const;
+
 function translateHistoryAction(
   entry: HistoryEntry | null,
   t: (key: string, params?: Record<string, string | number>) => string,
@@ -243,13 +250,13 @@ export function AppMenubar(): React.JSX.Element {
             <span>{t('menu:commands.toggleInspector')}</span>
             <MenubarShortcut>{shortcutFor('view.toggleInspector')}</MenubarShortcut>
           </MenubarCheckboxItem>
-          <MenubarItem onSelect={() => executeCommand('view.focusLibrarySearch')}>
+          <MenubarItem inset onSelect={() => executeCommand('view.focusLibrarySearch')}>
             <span>{t('menu:commands.focusLibrarySearch')}</span>
             <MenubarShortcut>{shortcutFor('view.focusLibrarySearch')}</MenubarShortcut>
           </MenubarItem>
 
           <MenubarSub>
-            <MenubarSubTrigger>{t('menu:submenus.timelineFocus')}</MenubarSubTrigger>
+            <MenubarSubTrigger inset>{t('menu:submenus.timelineFocus')}</MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarRadioGroup
                 value={ctx.timelinePreset}
@@ -276,6 +283,7 @@ export function AppMenubar(): React.JSX.Element {
           <MenubarSeparator />
 
           <MenubarItem
+            inset
             disabled={!isEnabled('view.timeline.zoomIn')}
             onSelect={() => executeCommand('view.timeline.zoomIn')}
           >
@@ -283,6 +291,7 @@ export function AppMenubar(): React.JSX.Element {
             <MenubarShortcut>{shortcutFor('view.timeline.zoomIn')}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
+            inset
             disabled={!isEnabled('view.timeline.zoomOut')}
             onSelect={() => executeCommand('view.timeline.zoomOut')}
           >
@@ -290,6 +299,7 @@ export function AppMenubar(): React.JSX.Element {
             <MenubarShortcut>{shortcutFor('view.timeline.zoomOut')}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
+            inset
             disabled={!isEnabled('view.timeline.zoomFit')}
             onSelect={() => executeCommand('view.timeline.zoomFit')}
           >
@@ -300,7 +310,34 @@ export function AppMenubar(): React.JSX.Element {
           <MenubarSeparator />
 
           <MenubarSub>
-            <MenubarSubTrigger>{t('menu:submenus.density')}</MenubarSubTrigger>
+            <MenubarSubTrigger inset>{t('menu:submenus.theme')}</MenubarSubTrigger>
+            <MenubarSubContent>
+              <MenubarRadioGroup
+                value={ctx.theme}
+                onValueChange={(value) => {
+                  executeCommand(`view.theme.${value}`);
+                }}
+              >
+                {THEME_OPTIONS.map((opt) => (
+                  <MenubarRadioItem key={opt.id} value={opt.id}>
+                    <span className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-3.5 w-3.5 shrink-0 overflow-hidden rounded-[3px] border border-line-strong"
+                      >
+                        <span className="h-full w-1/2" style={{ backgroundColor: opt.bg }} />
+                        <span className="h-full w-1/2" style={{ backgroundColor: opt.surface }} />
+                      </span>
+                      <span>{t(opt.labelKey)}</span>
+                    </span>
+                  </MenubarRadioItem>
+                ))}
+              </MenubarRadioGroup>
+            </MenubarSubContent>
+          </MenubarSub>
+
+          <MenubarSub>
+            <MenubarSubTrigger inset>{t('menu:submenus.density')}</MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarRadioGroup
                 value={ctx.density}
@@ -318,8 +355,15 @@ export function AppMenubar(): React.JSX.Element {
             </MenubarSubContent>
           </MenubarSub>
 
+          <MenubarCheckboxItem
+            checked={ctx.pointerCursor}
+            onCheckedChange={() => executeCommand('view.togglePointerCursor')}
+          >
+            <span>{t('menu:commands.togglePointerCursor')}</span>
+          </MenubarCheckboxItem>
+
           <MenubarSub>
-            <MenubarSubTrigger>{t('menu:submenus.language')}</MenubarSubTrigger>
+            <MenubarSubTrigger inset>{t('menu:submenus.language')}</MenubarSubTrigger>
             <MenubarSubContent>
               <MenubarRadioGroup
                 value={ctx.language}
@@ -342,7 +386,7 @@ export function AppMenubar(): React.JSX.Element {
 
           <MenubarSeparator />
 
-          <MenubarItem onSelect={() => executeCommand('view.commandPalette')}>
+          <MenubarItem inset onSelect={() => executeCommand('view.commandPalette')}>
             <span>{t('menu:commands.commandPalette')}</span>
             <MenubarShortcut>{shortcutFor('view.commandPalette')}</MenubarShortcut>
           </MenubarItem>
@@ -354,6 +398,7 @@ export function AppMenubar(): React.JSX.Element {
         <MenubarTrigger>{t('menu:playback')}</MenubarTrigger>
         <MenubarContent>
           <MenubarItem
+            inset
             disabled={!isEnabled('playback.toggle')}
             onSelect={() => executeCommand('playback.toggle')}
           >
@@ -361,6 +406,7 @@ export function AppMenubar(): React.JSX.Element {
             <MenubarShortcut>{shortcutFor('playback.toggle')}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
+            inset
             disabled={!isEnabled('playback.prevCut')}
             onSelect={() => executeCommand('playback.prevCut')}
           >
@@ -368,6 +414,7 @@ export function AppMenubar(): React.JSX.Element {
             <MenubarShortcut>{shortcutFor('playback.prevCut')}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
+            inset
             disabled={!isEnabled('playback.nextCut')}
             onSelect={() => executeCommand('playback.nextCut')}
           >
@@ -375,6 +422,7 @@ export function AppMenubar(): React.JSX.Element {
             <MenubarShortcut>{shortcutFor('playback.nextCut')}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
+            inset
             disabled={!isEnabled('playback.stepBack')}
             onSelect={() => executeCommand('playback.stepBack')}
           >
@@ -382,6 +430,7 @@ export function AppMenubar(): React.JSX.Element {
             <MenubarShortcut>{shortcutFor('playback.stepBack')}</MenubarShortcut>
           </MenubarItem>
           <MenubarItem
+            inset
             disabled={!isEnabled('playback.stepForward')}
             onSelect={() => executeCommand('playback.stepForward')}
           >
@@ -401,7 +450,7 @@ export function AppMenubar(): React.JSX.Element {
           </MenubarCheckboxItem>
 
           <MenubarSub>
-            <MenubarSubTrigger disabled={ctx.analysis === null}>
+            <MenubarSubTrigger inset disabled={ctx.analysis === null}>
               {t('menu:submenus.playbackRate')}
             </MenubarSubTrigger>
             <MenubarSubContent>
