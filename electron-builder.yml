@@ -93,17 +93,31 @@ nsis:
   shortcutName: Cutaway
 
 mac:
-  icon: build/icon.png
+  icon: build/icon.icns
   category: public.app-category.video
   target:
     - target: dmg
       arch:
         - arm64
-        - x64
     - target: zip
       arch:
         - arm64
-        - x64
+
+dmg:
+  icon: build/dmg-icon.icns
+  iconSize: 112
+  background: build/dmg-background.png
+  window:
+    width: 620
+    height: 380
+  contents:
+    - x: 170
+      y: 186
+      type: file
+    - x: 450
+      y: 186
+      type: link
+      path: /Applications
 
 linux:
   icon: build/icon.png

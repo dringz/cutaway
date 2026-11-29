@@ -75,6 +75,32 @@ export default async function afterPack(context) {
           await fs.rm(path.join(winArchDir, unusedDll), { force: true }).catch(() => undefined);
         }
       }
+
+      // 2b. Deduplicate identical libonnxruntime.<major>.dylib & libonnxruntime.<x.y.z>.dylib copies on macOS
+      if (electronPlatformName === 'darwin') {
+        const macArchDir = path.join(napiPath, 'darwin', targetArch);
+        const entries = await fs.readdir(macArchDir, { withFileTypes: true }).catch(() => []);
+        const versioned = entries.find(
+          (e) => e.isFile() && /^libonnxruntime\.\d+\.\d+\.\d+\.dylib$/.test(e.name),
+        );
+        if (versioned) {
+          const majorMatch = versioned.name.match(/^libonnxruntime\.(\d+)\./);
+          const majorName = majorMatch ? `libonnxruntime.${majorMatch[1]}.dylib` : null;
+          if (majorName) {
+            const versionedPath = path.join(macArchDir, versioned.name);
+            const majorPath = path.join(macArchDir, majorName);
+            try {
+              const [vStat, mStat] = await Promise.all([fs.lstat(versionedPath), fs.lstat(majorPath)]);
+              if (vStat.isFile() && mStat.isFile() && !mStat.isSymbolicLink() && vStat.size === mStat.size) {
+                await fs.rm(majorPath, { force: true });
+                await fs.symlink(versioned.name, majorPath);
+              }
+            } catch {
+              // Ignore if major dylib is not present
+            }
+          }
+        }
+      }
     }
   } catch {
     // Ignore if missing

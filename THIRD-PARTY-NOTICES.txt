@@ -24,6 +24,8 @@ GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later).
 - Exact version & configure flags of the bundled binaries:
   * See `resources/bin/FFMPEG-BUILD-INFO.txt` (or `resources/bin/LICENSE.txt`)
     inside the packaged application directory.
+  * macOS (Apple Silicon) builds statically link unmodified `libwebp` (BSD-3-Clause);
+    its copyright notice is included at `resources/bin/LICENSE-libwebp.txt`.
 - Corresponding Source Code:
   * Cutaway Releases: https://github.com/dringz/cutaway/releases
   * Upstream FFmpeg releases: https://ffmpeg.org/releases/

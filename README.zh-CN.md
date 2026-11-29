@@ -41,7 +41,7 @@
 | 平台 | 安装包 | 状态 |
 | --- | --- | --- |
 | **Windows (x64)** | 安装版（`.exe`）与便携版（`.exe`） | 已提供 |
-| **macOS (Apple Silicon / Intel)** | `.dmg` 与 `.zip` | 即将提供（目前可从源码构建） |
+| **macOS (Apple Silicon)** | `.dmg` 与 `.zip` | 已提供 |
 | **Linux (x64)** | `.AppImage` 与 `.deb` | 可从源码构建 |
 
 > [!NOTE]
@@ -123,7 +123,7 @@ pnpm test
 - `server/` — Hono 本地服务、`node:sqlite` 数据层、FFmpeg 媒体流水线与 `onnxruntime-node` TransNetV2 推理
 - `client/` — React 19 + Vite + Tailwind v4 + Radix UI 工作台前端
 - `electron/` — Electron 桌面壳、Preload 桥接、原生菜单与内置服务生命周期管理
-- `scripts/` — 环境准备与打包脚本（`setup-ffmpeg.ts`、`setup-model.ts`、`generate-icons.mjs`、`electron-after-pack.mjs`）
+- `scripts/` — 环境准备与打包脚本（`setup-ffmpeg.ts`、`setup-model.ts`、`generate-icons.mjs`、`generate-mac-assets.swift`、`electron-after-pack.mjs`）
 
 </details>
 

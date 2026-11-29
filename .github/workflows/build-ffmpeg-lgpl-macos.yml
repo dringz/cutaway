@@ -7,40 +7,70 @@ on:
         description: 'FFmpeg release version (e.g. 8.1.2)'
         required: false
         default: '8.1.2'
+      libwebp_version:
+        description: 'libwebp release version (e.g. 1.5.0)'
+        required: false
+        default: '1.5.0'
+      macos_deployment_target:
+        description: 'Minimum macOS deployment target (matches Electron LSMinimumSystemVersion)'
+        required: false
+        default: '13.0'
 
 jobs:
   build-macos-lgpl:
-    name: Build LGPL FFmpeg (${{ matrix.arch }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-14
-            arch: arm64
-          - os: macos-13
-            arch: x64
+    name: Build LGPL FFmpeg (Apple Silicon arm64)
+    runs-on: macos-15
+    env:
+      FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
+      LIBWEBP_VERSION: ${{ inputs.libwebp_version || '1.5.0' }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ inputs.macos_deployment_target || '13.0' }}
+      TARGET_ARCH: arm64
 
     steps:
-      - name: Install build dependencies
+      - name: Install build-time tools
         run: |
-          brew install nasm pkg-config webp
+          brew install pkg-config
 
-      - name: Download FFmpeg release source tarball
-        env:
-          FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
+      - name: Download FFmpeg and libwebp source tarballs
         run: |
           curl -fSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o "ffmpeg-${FFMPEG_VERSION}.tar.xz"
+          curl -fSL "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-${LIBWEBP_VERSION}.tar.gz" -o "libwebp-${LIBWEBP_VERSION}.tar.gz"
           tar -xf "ffmpeg-${FFMPEG_VERSION}.tar.xz"
+          tar -xf "libwebp-${LIBWEBP_VERSION}.tar.gz"
+
+      - name: Build static libwebp (BSD-3-Clause, self-contained)
+        run: |
+          DEPS_PREFIX="$PWD/deps"
+          cd "libwebp-${LIBWEBP_VERSION}"
+          ./configure \
+            --prefix="$DEPS_PREFIX" \
+            --enable-static \
+            --disable-shared \
+            --enable-libwebpmux \
+            --disable-libwebpdemux \
+            --disable-libwebpdecoder \
+            --disable-png \
+            --disable-jpeg \
+            --disable-tiff \
+            --disable-gif \
+            --disable-wic \
+            CFLAGS="-O2 -fPIC -mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}"
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
 
       - name: Configure and compile strict LGPL shared FFmpeg + FFprobe
-        env:
-          FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
         run: |
+          DEPS_PREFIX="$PWD/deps"
+          PREFIX="$PWD/dist"
           cd "ffmpeg-${FFMPEG_VERSION}"
-          PREFIX="$PWD/../dist"
+          # Restrict pkg-config strictly to our static deps prefix so FFmpeg never
+          # accidentally dynamically links preinstalled Homebrew libraries on the runner.
+          PKG_CONFIG_LIBDIR="$DEPS_PREFIX/lib/pkgconfig" \
+          PKG_CONFIG_PATH="" \
           ./configure \
             --prefix="$PREFIX" \
+            --install-name-dir="@rpath" \
+            --pkg-config-flags="--static" \
             --disable-gpl \
             --disable-nonfree \
             --enable-version3 \
@@ -49,14 +79,18 @@ jobs:
             --disable-debug \
             --disable-doc \
             --disable-ffplay \
+            --disable-sdl2 \
+            --disable-lzma \
+            --disable-xlib \
             --enable-ffmpeg \
             --enable-ffprobe \
             --enable-libwebp \
-            --extra-ldflags="-Wl,-rpath,@loader_path/../lib"
+            --extra-cflags="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET}" \
+            --extra-ldflags="-mmacosx-version-min=${MACOSX_DEPLOYMENT_TARGET} -Wl,-rpath,@loader_path/../lib -Wl,-rpath,@loader_path"
           make -j"$(sysctl -n hw.ncpu)"
           make install
 
-      - name: Verify LGPL compliance and libwebp support
+      - name: Verify LGPL compliance, libwebp support, portability, and deployment target
         run: |
           ./dist/bin/ffmpeg -version | tee version.txt
           ./dist/bin/ffprobe -version | tee probe-version.txt
@@ -66,17 +100,35 @@ jobs:
           fi
           ./dist/bin/ffmpeg -hide_banner -encoders | grep -q libwebp
 
-      - name: Package macOS LGPL archive with license and source metadata
-        env:
-          FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
+          for bin in dist/bin/ffmpeg dist/bin/ffprobe dist/lib/*.dylib; do
+            [ -L "$bin" ] && continue
+            echo "=== Checking $bin ==="
+            otool -L "$bin"
+            bad_deps=$(otool -L "$bin" | tail -n +2 | awk '{print $1}' | grep -Ev '^(@rpath/|/usr/lib/|/System/Library/)' || true)
+            if [ -n "$bad_deps" ]; then
+              echo "ERROR: Non-portable dynamic library dependency detected in $bin:"
+              echo "$bad_deps"
+              exit 1
+            fi
+            minos=$(otool -l "$bin" | awk '/LC_BUILD_VERSION/{f=1} f && /minos/{print $2; exit}')
+            echo "  minos=$minos (expected $MACOSX_DEPLOYMENT_TARGET)"
+            if [ "$minos" != "$MACOSX_DEPLOYMENT_TARGET" ] && [ "$minos" != "${MACOSX_DEPLOYMENT_TARGET}.0" ]; then
+              echo "ERROR: Unexpected minos=$minos in $bin (expected $MACOSX_DEPLOYMENT_TARGET)"
+              exit 1
+            fi
+          done
+
+      - name: Package macOS LGPL archive with licenses and source metadata
         run: |
           cp "ffmpeg-${FFMPEG_VERSION}/COPYING.LGPLv3" dist/LICENSE.txt
-          tar -czf "ffmpeg-${FFMPEG_VERSION}-darwin-${{ matrix.arch }}-lgpl-shared.tar.gz" -C dist bin lib LICENSE.txt
+          cp "libwebp-${LIBWEBP_VERSION}/COPYING" dist/LICENSE-libwebp.txt
+          tar -czf "ffmpeg-${FFMPEG_VERSION}-darwin-${TARGET_ARCH}-lgpl-shared.tar.gz" -C dist bin lib LICENSE.txt LICENSE-libwebp.txt
 
-      - name: Upload artifacts (binaries + corresponding source tarball)
+      - name: Upload artifacts (binaries + corresponding source tarballs)
         uses: actions/upload-artifact@v4
         with:
-          name: ffmpeg-lgpl-darwin-${{ matrix.arch }}
+          name: ffmpeg-lgpl-darwin-arm64
           path: |
-            ffmpeg-*-darwin-${{ matrix.arch }}-lgpl-shared.tar.gz
+            ffmpeg-*-darwin-arm64-lgpl-shared.tar.gz
             ffmpeg-*.tar.xz
+            libwebp-*.tar.gz

@@ -41,7 +41,7 @@ Ready-to-run desktop apps are available on [GitHub Releases](https://github.com/
 | Platform | Package | Status |
 | --- | --- | --- |
 | **Windows (x64)** | Installer (`.exe`) & Portable (`.exe`) | Available |
-| **macOS (Apple Silicon / Intel)** | `.dmg` & `.zip` | Coming soon (or build from source) |
+| **macOS (Apple Silicon)** | `.dmg` & `.zip` | Available |
 | **Linux (x64)** | `.AppImage` & `.deb` | Build from source |
 
 > [!NOTE]
@@ -123,7 +123,7 @@ pnpm test
 - `server/` — Hono local server, `node:sqlite` storage, FFmpeg/FFprobe pipeline, and `onnxruntime-node` TransNetV2 inference
 - `client/` — React 19 + Vite + Tailwind v4 + Radix UI workbench
 - `electron/` — Electron desktop shell, preload bridge, native menus, and embedded server lifecycle
-- `scripts/` — Setup and packaging utilities (`setup-ffmpeg.ts`, `setup-model.ts`, `generate-icons.mjs`, `electron-after-pack.mjs`)
+- `scripts/` — Setup and packaging utilities (`setup-ffmpeg.ts`, `setup-model.ts`, `generate-icons.mjs`, `generate-mac-assets.swift`, `electron-after-pack.mjs`)
 
 </details>
 
