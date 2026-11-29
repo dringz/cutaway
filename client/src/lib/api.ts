@@ -5,6 +5,8 @@ import type {
   AnalysisSummary,
   ApiErrorResponse,
   ModelStatus,
+  StorageDirInfo,
+  StorageDirsResponse,
   UpdateAnalysisPatch,
 } from '@shared/types';
 
@@ -424,4 +426,43 @@ export function getVideoUrl(id: string): string {
 export function getFrameUrl(id: string, timeSec: number): string {
   const safeTime = Number.isFinite(timeSec) ? Math.max(0, timeSec) : 0;
   return `/api/analyses/${encodeURIComponent(id)}/frame?t=${encodeURIComponent(safeTime.toFixed(3))}`;
+}
+
+export interface StorageDirMutationResponse extends StorageDirsResponse {
+  item: StorageDirInfo;
+}
+
+export interface StorageDirRemoveResponse extends StorageDirsResponse {
+  ok: boolean;
+}
+
+export async function listStorageDirs(): Promise<StorageDirsResponse> {
+  const res = await fetch('/api/storage-dirs');
+  return parseJson<StorageDirsResponse>(res);
+}
+
+export async function addStorageDir(
+  dirPath: string,
+  makePrimary = false,
+): Promise<StorageDirMutationResponse> {
+  const res = await fetch('/api/storage-dirs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: dirPath.trim(), makePrimary }),
+  });
+  return parseJson<StorageDirMutationResponse>(res);
+}
+
+export async function setPrimaryStorageDir(id: string): Promise<StorageDirMutationResponse> {
+  const res = await fetch(`/api/storage-dirs/${encodeURIComponent(id)}/primary`, {
+    method: 'PATCH',
+  });
+  return parseJson<StorageDirMutationResponse>(res);
+}
+
+export async function removeStorageDir(id: string): Promise<StorageDirRemoveResponse> {
+  const res = await fetch(`/api/storage-dirs/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  return parseJson<StorageDirRemoveResponse>(res);
 }

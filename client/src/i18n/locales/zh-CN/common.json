@@ -26,6 +26,9 @@
     "resetManualEdits": "重置手动编辑",
     "resetConfig": "恢复默认检测参数",
     "editNote": "编辑镜头备注",
+    "addStructure": "添加结构段",
+    "editStructure": "编辑结构段",
+    "deleteStructure": "删除结构段",
     "deleteAnalysis": "删除《{{title}}》"
   },
   "cancel": "取消",
@@ -46,6 +49,7 @@
   "done": "完成",
   "loading": "加载中…",
   "untitled": "未命名",
+  "dropFormats": "MP4, MOV, MKV, WebM",
   "density": {
     "label": "界面密度",
     "comfortable": "舒适",

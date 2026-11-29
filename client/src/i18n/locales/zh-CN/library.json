@@ -39,7 +39,8 @@
     "emptyGroupHint": "可将视频拖放到编组标签上，或通过右键菜单整理。",
     "colorLabel": "标记颜色",
     "noColor": "默认",
-    "newGroupDialogDesc": "创建新编组并将已选的 {{count}} 个视频移入其中。"
+    "newGroupDialogDesc": "创建新编组并将已选的 {{count}} 个视频移入其中。",
+    "newGroupEmptyDesc": "创建一个新编组来整理视频。"
   },
   "view": {
     "grid": "网格视图",
@@ -71,7 +72,11 @@
   },
   "context": {
     "openInWorkspace": "在工作区中打开",
-    "deleteSelected": "删除所选 {{count}} 项"
+    "deleteSelected": "删除所选 {{count}} 项",
+    "newGroup": "新建编组…",
+    "viewMode": "视图模式",
+    "selectAll": "全选",
+    "showInspector": "显示检查器"
   },
   "inspector": {
     "title": "检查器",
@@ -96,7 +101,6 @@
     "batchActions": "批量操作",
     "overviewTitle": "素材库概览",
     "totalVideos": "视频总数",
-    "totalGroups": "编组数",
-    "overviewHint": "单击视频预览剪辑节奏曲线，拖选空白区域可框选多个视频。"
+    "totalGroups": "编组数"
   }
 }

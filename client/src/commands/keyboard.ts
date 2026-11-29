@@ -4,6 +4,7 @@ import type { Command, CommandContext } from './types';
 
 export interface KeyboardEventLike {
   key: string;
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -11,6 +12,7 @@ export interface KeyboardEventLike {
   target: EventTarget | null;
   defaultPrevented?: boolean;
   preventDefault: () => void;
+  stopPropagation?: () => void;
 }
 
 const SHIFTED_PUNCTUATION_KEYS = new Set([
@@ -38,7 +40,18 @@ const SHIFTED_PUNCTUATION_KEYS = new Set([
 ]);
 
 // Shortcuts whose browser defaults we always suppress when outside native text editing
-const RESERVED_BROWSER_SHORTCUTS = ['Mod+O', 'Mod+Shift+O', 'Mod+B', 'Mod+Alt+B', 'Mod+F', 'Mod+K'];
+const RESERVED_BROWSER_SHORTCUTS = [
+  'Mod+O',
+  'Mod+Shift+O',
+  'Mod+B',
+  'Mod+Alt+B',
+  'Mod+F',
+  'Mod+K',
+  'Mod+=',
+  'Mod++',
+  'Mod+-',
+  'Mod+0',
+];
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== 'object') return false;
@@ -175,17 +188,74 @@ export function handleGlobalKeyDown(
   return false;
 }
 
+function hasOpenFloatingPopup(): boolean {
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function') {
+    return false;
+  }
+  return Boolean(
+    document.querySelector('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'),
+  );
+}
+
+/**
+ * Capture-phase guard for Space playback toggle so pressing Space after interacting
+ * with a toolbar button or dropdown trigger reliably toggles video playback instead
+ * of re-triggering the focused button/dropdown.
+ */
+export function handleCaptureKeyDown(
+  event: KeyboardEventLike,
+  options?: {
+    commands?: readonly Command[];
+    ctx?: CommandContext;
+    hasOpenPopup?: boolean;
+  },
+): boolean {
+  if (event.defaultPrevented) return false;
+
+  const isPlainSpace =
+    (event.code === 'Space' || event.key === ' ') &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey;
+
+  if (!isPlainSpace) return false;
+  if (isEditableTarget(event.target)) return false;
+
+  const popupOpen = options?.hasOpenPopup ?? hasOpenFloatingPopup();
+  if (popupOpen) return false;
+
+  const ctx = options?.ctx ?? getCommandContext();
+  if (ctx.hasModalOpen) return false;
+
+  const commands = options?.commands ?? COMMANDS;
+  const playCmd = commands.find((c) => c.id === 'playback.toggle');
+  if (!playCmd) return false;
+  if (playCmd.when && !playCmd.when(ctx)) return false;
+
+  event.preventDefault();
+  event.stopPropagation?.();
+  void playCmd.run(ctx);
+  return true;
+}
+
 export function installKeyboardListener(): () => void {
   if (typeof window === 'undefined') {
     return () => {};
   }
 
+  const captureListener = (event: KeyboardEvent) => {
+    handleCaptureKeyDown(event);
+  };
+
   const listener = (event: KeyboardEvent) => {
     handleGlobalKeyDown(event);
   };
 
+  window.addEventListener('keydown', captureListener, true);
   window.addEventListener('keydown', listener);
   return () => {
+    window.removeEventListener('keydown', captureListener, true);
     window.removeEventListener('keydown', listener);
   };
 }

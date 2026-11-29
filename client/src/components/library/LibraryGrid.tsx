@@ -16,6 +16,8 @@ import type { AnalysisGroup, AnalysisSummary } from '@shared/types';
 import { getCoverUrl } from '@/lib/api';
 import { prefetchAnalysis } from '@/lib/analysisCache';
 import { cn, formatClockDuration, formatRelativeDate } from '@/lib/utils';
+import { inputBaseClass } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -50,6 +52,10 @@ export interface LibraryViewProps {
   onDeleteItems: (ids: string[]) => void;
   onDragStartItems: (item: AnalysisSummary, e: React.DragEvent) => void;
   onDragEndItems: () => void;
+}
+
+export interface LibraryGridProps extends LibraryViewProps {
+  gridRef?: React.RefObject<HTMLDivElement | null>;
 }
 
 function CardCover({ id, title }: { id: string; title: string }): React.JSX.Element {
@@ -87,6 +93,7 @@ export function LibraryGrid({
   newlyCompletedIds,
   renamingId,
   renameDraft,
+  gridRef,
   onRenameDraftChange,
   onStartRename,
   onCommitRename,
@@ -102,7 +109,7 @@ export function LibraryGrid({
   onDeleteItems,
   onDragStartItems,
   onDragEndItems,
-}: LibraryViewProps): React.JSX.Element {
+}: LibraryGridProps): React.JSX.Element {
   const { t, i18n } = useTranslation(['library', 'menu', 'common']);
 
   const renameInputRef = React.useRef<HTMLInputElement>(null);
@@ -138,6 +145,7 @@ export function LibraryGrid({
 
   return (
     <div
+      ref={gridRef}
       className="grid gap-3.5 p-4"
       style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(236px, 1fr))' }}
     >
@@ -214,13 +222,13 @@ export function LibraryGrid({
                   <div className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5">
                     {isNewlyCompleted && (
                       <span
-                        title={t('library:newBadge')}
+                        aria-label={t('library:newBadge')}
                         className="inline-flex h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-black/60"
                       />
                     )}
                     {item.sourceType === 'local-path' && (
                       <span
-                        title={t('library:card.localSource')}
+                        aria-label={t('library:card.localSource')}
                         className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-black/62 text-white/90 backdrop-blur-[2px]"
                       >
                         <HardDrive className="h-3 w-3" strokeWidth={1.75} />
@@ -278,7 +286,10 @@ export function LibraryGrid({
                             onCancelRename();
                           }
                         }}
-                        className="h-6 w-full rounded-sm border border-accent/70 bg-surface-1 px-1.5 text-[13px] font-medium text-fg-1 focus:outline-none select-text"
+                        className={cn(
+                          inputBaseClass,
+                          'h-6 w-full rounded-sm bg-surface-1 px-1.5 text-[13px] font-medium select-text',
+                        )}
                       />
                     ) : (
                       <>
@@ -288,12 +299,16 @@ export function LibraryGrid({
                             className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                           />
                         )}
-                        <span
-                          title={item.title}
-                          className="truncate text-[13px] font-medium leading-snug text-fg-1"
-                        >
-                          {item.title}
-                        </span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="truncate text-[13px] font-medium leading-snug text-fg-1">
+                              {item.title}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom" className="max-w-[300px] break-words">
+                            {item.title}
+                          </TooltipContent>
+                        </Tooltip>
                       </>
                     )}
                   </div>

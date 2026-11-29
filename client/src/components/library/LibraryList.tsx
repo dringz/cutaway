@@ -16,6 +16,8 @@ import type { AnalysisGroup } from '@shared/types';
 import { getCoverUrl } from '@/lib/api';
 import { prefetchAnalysis } from '@/lib/analysisCache';
 import { cn, formatClockDuration, formatRelativeDate } from '@/lib/utils';
+import { inputBaseClass } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -287,7 +289,10 @@ export function LibraryList({
                               onCancelRename();
                             }
                           }}
-                          className="h-6 w-full max-w-[320px] rounded-sm border border-accent/70 bg-surface-1 px-1.5 text-[13px] font-medium text-fg-1 focus:outline-none select-text"
+                          className={cn(
+                            inputBaseClass,
+                            'h-6 w-full max-w-[320px] rounded-sm bg-surface-1 px-1.5 text-[13px] font-medium select-text',
+                          )}
                         />
                       ) : (
                         <>
@@ -297,12 +302,16 @@ export function LibraryList({
                               className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                             />
                           )}
-                          <span
-                            title={item.title}
-                            className="truncate text-[13px] font-medium text-fg-1"
-                          >
-                            {item.title}
-                          </span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="truncate text-[13px] font-medium text-fg-1">
+                                {item.title}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="max-w-[320px] break-words">
+                              {item.title}
+                            </TooltipContent>
+                          </Tooltip>
                           {item.sourceType === 'local-path' && (
                             <HardDrive
                               className="h-3 w-3 shrink-0 text-fg-3"

@@ -8,6 +8,7 @@ import {
   computeShotMetrics,
   extractAutoCutFrames,
   formatTimecode,
+  normalizeStructureSegments,
 } from '@shared/analytics';
 import type {
   AnalysisDetail,
@@ -19,6 +20,7 @@ import type {
   PacingPoint,
   ShotMetrics,
   ShotSegment,
+  StructureSegment,
   UpdateAnalysisPatch,
 } from '@shared/types';
 import {
@@ -131,6 +133,17 @@ export interface AnalysisStore {
   ) => void;
   resetManualEdits: () => void;
   resetConfig: () => void;
+  addStructureSegment: (
+    startSec: number,
+    endSec: number,
+    text?: string,
+  ) => StructureSegment | null;
+  updateStructureSegment: (
+    id: string,
+    patch: Partial<Pick<StructureSegment, 'startSec' | 'endSec' | 'text'>>,
+    metaOverride?: Partial<CommitDocMeta>,
+  ) => void;
+  deleteStructureSegment: (id: string) => void;
 }
 
 interface PendingPatch {
@@ -152,6 +165,7 @@ function extractAnalysisDoc(detail: AnalysisDetail): AnalysisDoc {
     config: detail.config,
     manualEdits: detail.manualEdits,
     notes: detail.notes,
+    structure: detail.structure ?? [],
   });
 }
 
@@ -163,6 +177,7 @@ function applyAnalysisDoc(detail: AnalysisDetail, doc: AnalysisDoc): AnalysisDet
     config: cloned.config,
     manualEdits: cloned.manualEdits,
     notes: cloned.notes,
+    structure: cloned.structure,
   };
 }
 
@@ -202,6 +217,20 @@ function diffDocPatch(prev: AnalysisDoc, next: AnalysisDoc): UpdateAnalysisPatch
     prevNoteKeys.some((k) => prev.notes[k] !== next.notes[k]);
   if (notesChanged) {
     patch.notes = { ...next.notes };
+  }
+  const prevStruct = prev.structure ?? [];
+  const nextStruct = next.structure ?? [];
+  const structChanged =
+    prevStruct.length !== nextStruct.length ||
+    prevStruct.some(
+      (s, i) =>
+        s.id !== nextStruct[i].id ||
+        s.startSec !== nextStruct[i].startSec ||
+        s.endSec !== nextStruct[i].endSec ||
+        s.text !== nextStruct[i].text,
+    );
+  if (structChanged) {
+    patch.structure = nextStruct.map((s) => ({ ...s }));
   }
   return patch;
 }
@@ -1142,6 +1171,95 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
         }),
         {
           labelKey: 'common:undoAction.resetConfig',
+        },
+      );
+    },
+
+    addStructureSegment: (startSec, endSec, text = '') => {
+      const analysis = get().analysis;
+      if (!analysis || analysis.durationSec <= 0) return null;
+      const id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `sec-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const candidate: StructureSegment = {
+        id,
+        startSec,
+        endSec,
+        text,
+      };
+      let created: StructureSegment | null = null;
+      get().commitDoc(
+        (doc, detail) => {
+          const next = normalizeStructureSegments(
+            [...(doc.structure ?? []), candidate],
+            detail.durationSec,
+          );
+          created = next.find((s) => s.id === id) ?? null;
+          return {
+            ...doc,
+            structure: next,
+          };
+        },
+        {
+          labelKey: 'common:undoAction.addStructure',
+          focusTime: startSec,
+        },
+      );
+      return created;
+    },
+
+    updateStructureSegment: (id, patch, metaOverride) => {
+      const analysis = get().analysis;
+      if (!analysis) return;
+      const existing = (analysis.structure ?? []).find((s) => s.id === id);
+      if (!existing) return;
+
+      const isTextOnly =
+        patch.text !== undefined &&
+        patch.startSec === undefined &&
+        patch.endSec === undefined;
+
+      get().commitDoc(
+        (doc, detail) => {
+          const updated = (doc.structure ?? []).map((seg) =>
+            seg.id === id
+              ? {
+                  ...seg,
+                  ...(patch.startSec !== undefined ? { startSec: patch.startSec } : {}),
+                  ...(patch.endSec !== undefined ? { endSec: patch.endSec } : {}),
+                  ...(patch.text !== undefined ? { text: patch.text } : {}),
+                }
+              : seg,
+          );
+          return {
+            ...doc,
+            structure: normalizeStructureSegments(updated, detail.durationSec),
+          };
+        },
+        {
+          labelKey: metaOverride?.labelKey ?? 'common:undoAction.editStructure',
+          labelParams: metaOverride?.labelParams,
+          mergeKey: metaOverride?.mergeKey ?? (isTextOnly ? `structure-text:${id}` : undefined),
+          focusTime: metaOverride?.focusTime ?? patch.startSec ?? existing.startSec,
+        },
+      );
+    },
+
+    deleteStructureSegment: (id) => {
+      const analysis = get().analysis;
+      if (!analysis) return;
+      const existing = (analysis.structure ?? []).find((s) => s.id === id);
+      if (!existing) return;
+
+      get().commitDoc(
+        (doc) => ({
+          ...doc,
+          structure: (doc.structure ?? []).filter((seg) => seg.id !== id),
+        }),
+        {
+          labelKey: 'common:undoAction.deleteStructure',
+          focusTime: existing.startSec,
         },
       );
     },

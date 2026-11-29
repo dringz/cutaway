@@ -9,6 +9,7 @@ import {
   Download,
   Gauge,
   GripHorizontal,
+  Layers,
   Loader2,
   Pause,
   PictureInPicture2,
@@ -21,8 +22,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AnalysisDetail, ShotSegment } from '@shared/types';
-import { formatDuration, formatTimecode } from '@shared/analytics';
+import type { AnalysisDetail, ShotSegment, StructureSegment } from '@shared/types';
+import { findStructureAtTime, formatDuration, formatTimecode } from '@shared/analytics';
 import { executeCommand } from '@/commands/definitions';
 import { formatShortcut } from '@/commands/formatShortcut';
 import { getCoverUrl, getFrameUrl, getVideoUrl } from '@/lib/api';
@@ -124,7 +125,7 @@ function VideoHud({
       onPointerEnter={() => onHudHoverChange(true)}
       onPointerLeave={() => onHudHoverChange(false)}
       className={cn(
-        'absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-16px)] -translate-x-1/2 items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md border border-line-strong bg-menu-bg/90 px-2.5 py-1.5 shadow-lg backdrop-blur-md transition-opacity duration-200',
+        'absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-16px)] -translate-x-1/2 cursor-default items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-md border border-line-strong bg-menu-bg/90 px-2.5 py-1.5 shadow-lg backdrop-blur-md transition-opacity duration-200',
         visible ? 'opacity-100' : 'pointer-events-none opacity-0',
       )}
     >
@@ -341,6 +342,34 @@ function VideoContextMenuItems({
 }
 
 /**
+ * Performance-isolated Structure track caption overlay on the video stage.
+ * Subscribes only to `currentTime` so scrubbing never re-renders VideoStage.
+ */
+function StructureStageOverlay({
+  structure,
+  visible,
+}: {
+  structure: readonly StructureSegment[];
+  visible: boolean;
+}): React.JSX.Element | null {
+  const currentTime = usePlaybackStore((s) => s.currentTime);
+  if (!visible || structure.length === 0) return null;
+
+  const activeSeg = findStructureAtTime(structure, currentTime);
+  const label = activeSeg?.text.trim();
+  if (!label) return null;
+
+  return (
+    <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[82%] -translate-x-1/2 select-none">
+      <div className="inline-flex max-w-full items-center gap-2 rounded-md bg-black/72 px-3 py-1 text-[12.5px] font-medium tracking-wide text-white/95 backdrop-blur-md ring-1 ring-white/12">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+        <span className="truncate">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
  * 44px clean transport bar (no progress bar — timeline owns scrubbing).
  */
 function TransportBar({
@@ -393,6 +422,8 @@ function TransportBar({
   const iconBtnClass =
     'inline-flex h-[var(--control-md)] w-[var(--control-md)] shrink-0 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 cursor-pointer';
 
+  const showStructureOverlay = usePrefsStore((s) => s.showStructureOverlay);
+  const toggleStructureOverlay = usePrefsStore((s) => s.toggleStructureOverlay);
   const effectiveVolume = muted ? 0 : volume;
 
   return (
@@ -536,8 +567,29 @@ function TransportBar({
         <TransportCutButton analysis={analysis} shots={shots} />
       </div>
 
-      {/* Right: Speed Dropdown & Hover Volume Popover */}
+      {/* Right: Structure Overlay Toggle, Speed Dropdown & Hover Volume Popover */}
       <div className="flex items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={toggleStructureOverlay}
+              aria-label={t('player:structureOverlay')}
+              aria-pressed={showStructureOverlay}
+              className={cn(
+                'inline-flex h-[var(--control-md)] w-[var(--control-md)] shrink-0 items-center justify-center rounded-sm transition-colors cursor-pointer',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+                showStructureOverlay
+                  ? 'bg-accent-soft text-accent'
+                  : 'text-fg-2 hover:bg-surface-3 hover:text-fg-1',
+              )}
+            >
+              <Layers className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t('player:structureOverlay')}</TooltipContent>
+        </Tooltip>
+
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -554,7 +606,12 @@ function TransportBar({
             </TooltipTrigger>
             <TooltipContent side="top">{t('player:speed')}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+            }}
+          >
             <DropdownMenuRadioGroup
               value={String(playbackRate)}
               onValueChange={(value) => setPlaybackRate(Number(value))}
@@ -630,6 +687,7 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   const miniPlayerDismissed = usePlaybackStore((s) => s.miniPlayerDismissed);
   const setMiniPlayerPos = usePlaybackStore((s) => s.setMiniPlayerPos);
   const setMiniPlayerDismissed = usePlaybackStore((s) => s.setMiniPlayerDismissed);
+  const showStructureOverlay = usePrefsStore((s) => s.showStructureOverlay);
   const showInspector = usePrefsStore((s) => s.showInspector);
   const inspectorSize = usePrefsStore((s) => s.inspectorSize);
   const hasActiveJob = useJobsStore((s) => Object.values(s.jobs).some(isJobActive));
@@ -924,15 +982,19 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
                   <Play className="h-3.5 w-3.5 translate-x-[0.5px] fill-current" strokeWidth={1.75} />
                 )}
               </button>
-              <button
-                type="button"
-                onClick={() => setMiniPlayerDismissed(true)}
-                aria-label={t('player:closeMiniPlayer')}
-                title={t('player:closeMiniPlayer')}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => setMiniPlayerDismissed(true)}
+                    aria-label={t('player:closeMiniPlayer')}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top">{t('player:closeMiniPlayer')}</TooltipContent>
+              </Tooltip>
             </div>
           </div>
         )}
@@ -946,7 +1008,7 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
               onPointerMove={!floatingMini ? bumpHudActivity : undefined}
               onPointerEnter={!floatingMini ? bumpHudActivity : undefined}
               className={cn(
-                'group relative flex w-full items-center justify-center overflow-hidden bg-stage cursor-always-pointer',
+                'group relative flex w-full items-center justify-center overflow-hidden bg-stage',
                 floatingMini ? 'aspect-video' : 'min-h-0 flex-1',
               )}
             >
@@ -1080,6 +1142,14 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
 
               {/* Sprite fallback overlay if video streaming fails */}
               {videoError && <SpriteFallback analysis={analysis} message={videoError} />}
+
+              {/* Toggleable Structure Overlay (shows current Structure track label) */}
+              {!floatingMini && !videoError && (
+                <StructureStageOverlay
+                  structure={analysis.structure ?? []}
+                  visible={showStructureOverlay}
+                />
+              )}
 
               {/* Unified bottom auto-hiding HUD (shown in workbench & monitor modes) */}
               {!floatingMini && !videoError && (

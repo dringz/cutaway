@@ -159,39 +159,43 @@ export function JobsIndicator({ variant = 'rail' }: JobsIndicatorProps): React.J
       </TooltipContent>
     </Tooltip>
   ) : (
-    <PopoverTrigger asChild>
-      <button
-        type="button"
-        title={t('jobs:indicatorTitle')}
-        aria-label={t('jobs:indicatorTitle')}
-        className={cn(
-          'relative inline-flex h-[var(--control-sm)] items-center gap-1.5 rounded-sm px-2 text-[12px] font-medium transition-colors cursor-pointer select-none',
-          'bg-surface-2 text-fg-1 hover:bg-surface-3',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
-        )}
-      >
-        {activeJobs.length > 0 ? (
-          <>
-            <ProgressRing progress={avgProgress} />
-            <span className="font-mono tabular-nums">{activeJobs.length}</span>
-          </>
-        ) : hasErrors ? (
-          <>
-            <AlertCircle className="h-4 w-4 text-cut" strokeWidth={1.75} />
-            <span className="font-mono tabular-nums text-fg-2">{allJobs.length}</span>
-          </>
-        ) : (
-          <>
-            <CheckCircle2 className="h-4 w-4 text-success" strokeWidth={1.75} />
-            <span className="font-mono tabular-nums text-fg-2">{allJobs.length}</span>
-          </>
-        )}
+    <Tooltip open={open ? false : undefined}>
+      <TooltipTrigger asChild>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={t('jobs:indicatorTitle')}
+            className={cn(
+              'relative inline-flex h-[var(--control-sm)] items-center gap-1.5 rounded-sm px-2 text-[12px] font-medium transition-colors cursor-pointer select-none',
+              'bg-surface-2 text-fg-1 hover:bg-surface-3',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60',
+            )}
+          >
+            {activeJobs.length > 0 ? (
+              <>
+                <ProgressRing progress={avgProgress} />
+                <span className="font-mono tabular-nums">{activeJobs.length}</span>
+              </>
+            ) : hasErrors ? (
+              <>
+                <AlertCircle className="h-4 w-4 text-cut" strokeWidth={1.75} />
+                <span className="font-mono tabular-nums text-fg-2">{allJobs.length}</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-success" strokeWidth={1.75} />
+                <span className="font-mono tabular-nums text-fg-2">{allJobs.length}</span>
+              </>
+            )}
 
-        {hasNewBadge && (
-          <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1" />
-        )}
-      </button>
-    </PopoverTrigger>
+            {hasNewBadge && (
+              <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface-1" />
+            )}
+          </button>
+        </PopoverTrigger>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{t('jobs:indicatorTitle')}</TooltipContent>
+    </Tooltip>
   );
 
   return (
@@ -283,51 +287,67 @@ export function JobsIndicator({ variant = 'rail' }: JobsIndicatorProps): React.J
                         )}
 
                         {isRunning && !isConfirming && (
-                          <button
-                            type="button"
-                            aria-label={t('jobs:cancel')}
-                            title={t('jobs:cancel')}
-                            onClick={() => setConfirmCancelId(job.jobId)}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-cut cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={t('jobs:cancel')}
+                                onClick={() => setConfirmCancelId(job.jobId)}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-cut cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">{t('jobs:cancel')}</TooltipContent>
+                          </Tooltip>
                         )}
 
                         {isImmediateCancel && (
-                          <button
-                            type="button"
-                            aria-label={t('jobs:cancel')}
-                            title={t('jobs:cancel')}
-                            onClick={() => void cancelJob(job.jobId)}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-cut cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={t('jobs:cancel')}
+                                onClick={() => void cancelJob(job.jobId)}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-cut cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">{t('jobs:cancel')}</TooltipContent>
+                          </Tooltip>
                         )}
 
                         {canRetry && (
-                          <button
-                            type="button"
-                            aria-label={t('jobs:retry')}
-                            title={t('jobs:retry')}
-                            onClick={() => void retryJob(job.jobId)}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                          >
-                            <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={t('jobs:retry')}
+                                onClick={() => void retryJob(job.jobId)}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                              >
+                                <RotateCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">{t('jobs:retry')}</TooltipContent>
+                          </Tooltip>
                         )}
 
                         {terminal && (
-                          <button
-                            type="button"
-                            aria-label={t('jobs:dismiss')}
-                            title={t('jobs:dismiss')}
-                            onClick={() => void dismissJob(job.jobId)}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                          </button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label={t('jobs:dismiss')}
+                                onClick={() => void dismissJob(job.jobId)}
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-3 hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">{t('jobs:dismiss')}</TooltipContent>
+                          </Tooltip>
                         )}
                       </div>
                     </div>

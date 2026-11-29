@@ -1,6 +1,7 @@
 import React, { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EyeOff } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   usePrefsStore,
   type LaneHeights,
@@ -106,15 +107,21 @@ export const TimelineGutter = React.memo(function TimelineGutter({
             </span>
 
             {/* Hover visibility toggle */}
-            <button
-              type="button"
-              onClick={() => toggleLaneVisible(lane)}
-              title={t('timeline:lanes.toggleVisibility', { lane: laneLabel })}
-              aria-label={t('timeline:lanes.toggleVisibility', { lane: laneLabel })}
-              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-fg-3 opacity-0 transition-opacity hover:bg-surface-3 hover:text-fg-1 focus-visible:opacity-100 group-hover/gutter:opacity-100"
-            >
-              <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => toggleLaneVisible(lane)}
+                  aria-label={t('timeline:lanes.toggleVisibility', { lane: laneLabel })}
+                  className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-fg-3 opacity-0 transition-opacity hover:bg-surface-3 hover:text-fg-1 focus-visible:opacity-100 group-hover/gutter:opacity-100"
+                >
+                  <EyeOff className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                {t('timeline:lanes.toggleVisibility', { lane: laneLabel })}
+              </TooltipContent>
+            </Tooltip>
 
             {/* Subtle vertical drag handle on bottom border to resize lane height */}
             <div

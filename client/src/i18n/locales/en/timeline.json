@@ -9,6 +9,7 @@
   },
   "lanes": {
     "ruler": "Ruler",
+    "structure": "Structure",
     "shots": "Shots",
     "pacing": "Pacing",
     "audio": "Audio",
@@ -30,6 +31,7 @@
   "thresholdValue": "TH {{value}}",
   "manualCut": "Manual cut",
   "removeCut": "Remove cut",
+  "removeCutAltHint": "{{mod}}+Click seam or click handle",
   "hover": {
     "shot": "Shot #{{index}}",
     "cpm": "{{value}} CPM",
@@ -37,5 +39,14 @@
     "audioRms": "Audio {{value}}%",
     "confidence": "Confidence {{value}}",
     "duration": "{{value}}s"
+  },
+  "structure": {
+    "emptyHint": "Double-click to add a structure section",
+    "untitled": "Untitled section",
+    "placeholder": "Section name (e.g. Intro, Build, Climax)…",
+    "addSectionHere": "Add section here",
+    "editSection": "Edit text",
+    "jumpToStart": "Jump to start",
+    "deleteSection": "Delete section"
   }
 }

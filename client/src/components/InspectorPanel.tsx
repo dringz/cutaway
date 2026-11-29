@@ -11,6 +11,7 @@ import { useUIStore } from '@/state/uiStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
+import { inputBaseClass } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -123,7 +124,10 @@ const CurrentShotSection = React.memo(function CurrentShotSection({
               value={activeNote}
               onChange={(e) => setShotNote(activeShot.index, e.target.value)}
               placeholder={t('inspector:notePlaceholder')}
-              className="w-full resize-y rounded-md border border-line bg-surface-2 px-2.5 py-2 text-[13px] leading-relaxed text-fg-1 placeholder:text-fg-3 select-text focus:border-accent/60 focus:outline-none"
+              className={cn(
+                inputBaseClass,
+                'w-full resize-y bg-surface-2 px-2.5 py-2 text-[13px] leading-relaxed select-text',
+              )}
             />
           </div>
 
@@ -555,26 +559,36 @@ export function InspectorPanel(): React.JSX.Element {
                   <div className="space-y-1 border-t border-line pt-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-fg-3">{t('inspector:sourcePath')}</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyPath()}
-                        aria-label={t('common:copy')}
-                        title={copiedPath ? t('common:copied') : t('common:copy')}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                      >
-                        {copiedPath ? (
-                          <Check className="h-3.5 w-3.5 text-success" strokeWidth={1.75} />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        )}
-                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyPath()}
+                            aria-label={t('common:copy')}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                          >
+                            {copiedPath ? (
+                              <Check className="h-3.5 w-3.5 text-success" strokeWidth={1.75} />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            )}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">
+                          {copiedPath ? t('common:copied') : t('common:copy')}
+                        </TooltipContent>
+                      </Tooltip>
                     </div>
-                    <div
-                      title={analysis.videoPath}
-                      className="truncate font-mono text-[11px] text-fg-2 select-text"
-                    >
-                      {analysis.videoPath}
-                    </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div className="truncate font-mono text-[11px] text-fg-2 select-text">
+                          {analysis.videoPath}
+                        </div>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-[320px] break-all font-mono text-[11px]">
+                        {analysis.videoPath}
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
                 )}
               </div>

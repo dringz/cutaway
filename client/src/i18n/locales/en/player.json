@@ -23,6 +23,7 @@
     "cycleHint": "Click to switch time display"
   },
   "hudShot": "Shot {{current}} / {{total}}",
+  "structureOverlay": "Show structure overlay",
   "videoUnavailable": "Video file unavailable",
   "analyzingBufferHint": "Background analysis active — playback may briefly buffer"
 }

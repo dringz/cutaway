@@ -1,14 +1,19 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Upload } from 'lucide-react';
+import { Film } from 'lucide-react';
+import { executeCommand } from '@/commands/definitions';
+import { useNativeMenuSync } from '@/hooks/useNativeMenuSync';
+import { onMenuCommand } from '@/lib/desktop';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { isJobActive, useJobsStore } from '@/state/jobsStore';
+import { usePrefsStore } from '@/state/prefsStore';
 import { useUIStore } from '@/state/uiStore';
 import { WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
 import { ImportDialog } from '@/components/ImportDialog';
 import { ShortcutsDialog } from '@/components/ShortcutsDialog';
 import { CommandPalette } from '@/components/CommandPalette';
 import { AboutDialog } from '@/components/AboutDialog';
+import { OnboardingDialog } from '@/components/OnboardingDialog';
 
 const VIDEO_EXT_RE = /\.(mp4|mov|webm|mkv|m4v|avi)$/i;
 
@@ -25,6 +30,33 @@ export function App(): React.JSX.Element {
   const importOpen = useUIStore((s) => s.importOpen);
 
   const [windowDragOver, setWindowDragOver] = React.useState(false);
+
+  // Sync macOS native menu state & handle native menu command dispatch
+  useNativeMenuSync();
+
+  React.useEffect(() => {
+    return onMenuCommand((commandId) => {
+      if (commandId.startsWith('recent:')) {
+        const id = commandId.slice('recent:'.length);
+        if (!id) return;
+        useUIStore.getState().setActivePage('workspace');
+        void useAnalysisStore.getState().selectAnalysis(id);
+        return;
+      }
+      if (commandId === 'help.runtimeStatus') {
+        useUIStore.getState().setAboutOpen(true);
+        return;
+      }
+      executeCommand(commandId);
+    });
+  }, []);
+
+  // Auto-open onboarding tour on first launch
+  React.useEffect(() => {
+    if (!usePrefsStore.getState().onboardingCompleted) {
+      useUIStore.getState().setOnboardingOpen(true);
+    }
+  }, []);
 
   // Bootstrap initial health, library, most recent analysis, and global jobs SSE
   React.useEffect(() => {
@@ -92,6 +124,7 @@ export function App(): React.JSX.Element {
     if (importOpen) return;
     if (e.dataTransfer.types.includes('Files')) {
       e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
       if (!windowDragOver) setWindowDragOver(true);
     }
   };
@@ -123,20 +156,23 @@ export function App(): React.JSX.Element {
       <ShortcutsDialog />
       <CommandPalette />
       <AboutDialog />
+      <OnboardingDialog />
 
-      {/* Full-window drag-and-drop overlay */}
+      {/* Pro-app native drag-and-drop viewport frame + compact studio status bar */}
       {windowDragOver && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-app/80 p-6 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-accent bg-surface-1 px-12 py-10 text-center shadow-2xl">
-            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-accent-soft text-accent">
-              <Upload className="h-6 w-6" strokeWidth={1.75} />
+        <div className="pointer-events-none fixed inset-2 z-50 rounded-lg border-[1.5px] border-accent/80 bg-accent/[0.03] transition-opacity duration-100">
+          <div className="fixed left-1/2 top-14 -translate-x-1/2">
+            <div
+              data-state="open"
+              className="inline-flex items-center gap-2.5 rounded-md border border-line-strong bg-menu-bg/95 px-3.5 py-2 text-[12.5px] font-medium text-fg-1 shadow-[0_6px_20px_rgba(0,0,0,0.14)] backdrop-blur-md cs-menu-motion"
+            >
+              <Film className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
+              <span className="whitespace-nowrap">{t('import:dropOverlayTitle')}</span>
+              <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-line-strong" />
+              <span className="whitespace-nowrap font-mono text-[11px] font-normal tracking-wide text-fg-3">
+                {t('common:dropFormats')}
+              </span>
             </div>
-            <p className="text-[16px] font-semibold text-fg-1">
-              {t('import:dropOverlayTitle')}
-            </p>
-            <p className="text-[13px] text-fg-2">
-              {t('import:dropOverlaySubtitle')}
-            </p>
           </div>
         </div>
       )}

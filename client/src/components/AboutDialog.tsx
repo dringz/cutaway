@@ -1,8 +1,7 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle2, Download, Loader2 } from 'lucide-react';
+import { ChevronRight, Download, Loader2, SlidersHorizontal } from 'lucide-react';
 import { getDesktopBridge } from '@/lib/desktop';
-import { formatBytes } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { useUIStore } from '@/state/uiStore';
 import { CutawayAppIcon, CutawayWordmark } from '@/components/brand/CutawayBrand';
@@ -17,9 +16,11 @@ import {
 const FALLBACK_APP_VERSION = '0.3.0';
 
 export function AboutDialog(): React.JSX.Element {
-  const { t } = useTranslation(['menu', 'common']);
+  const { t } = useTranslation(['menu', 'settings', 'common']);
   const open = useUIStore((s) => s.aboutOpen);
   const setOpen = useUIStore((s) => s.setAboutOpen);
+  const setActivePage = useUIStore((s) => s.setActivePage);
+  const setSettingsSection = useUIStore((s) => s.setSettingsSection);
 
   const ffmpegOk = useAnalysisStore((s) => s.ffmpegOk);
   const modelStatus = useAnalysisStore((s) => s.modelStatus);
@@ -45,6 +46,12 @@ export function AboutDialog(): React.JSX.Element {
     }
   }, [open, fetchHealth]);
 
+  const handleOpenEngineSettings = React.useCallback(() => {
+    setSettingsSection('analysis');
+    setActivePage('settings');
+    setOpen(false);
+  }, [setSettingsSection, setActivePage, setOpen]);
+
   const downloadPct = Math.round(modelStatus?.progress ?? 0);
 
   return (
@@ -61,12 +68,12 @@ export function AboutDialog(): React.JSX.Element {
           />
 
           <div className="relative mb-4">
-            <CutawayAppIcon className="h-16 w-16 rounded-2xl shadow-lg ring-1 ring-line-strong" />
+            <CutawayAppIcon className="h-16 w-16 rounded-2xl ring-1 ring-line-strong" />
           </div>
 
           <div className="relative flex items-center gap-2.5">
             <CutawayWordmark className="h-[22px] w-auto text-fg-1" />
-            <span className="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-fg-2">
+            <span className="rounded-full bg-surface-3/80 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-fg-2">
               {t('menu:about.version', { version: appVersion })}
             </span>
           </div>
@@ -77,57 +84,49 @@ export function AboutDialog(): React.JSX.Element {
         </div>
 
         {/* Runtime Status */}
-        <div className="space-y-2.5 border-t border-line px-6 py-4">
-          <h3 className="text-[12px] font-semibold tracking-wide text-fg-3">
+        <div className="space-y-2 border-t border-line px-6 py-4">
+          <h3 className="px-0.5 text-[12px] font-semibold tracking-wide text-fg-3">
             {t('menu:about.runtimeTitle')}
           </h3>
 
-          <div className="space-y-3 rounded-md border border-line bg-surface-2/70 p-3.5">
+          <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface-2/60">
             {/* FFmpeg Row */}
-            <div className="flex items-center justify-between gap-3 text-[13px]">
-              <span className="text-fg-2">{t('menu:about.ffmpeg')}</span>
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
+              <span className="font-medium text-fg-1">{t('menu:about.ffmpeg')}</span>
               {ffmpegOk === true ? (
-                <span className="inline-flex items-center gap-1.5 text-success">
-                  <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
+                <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-surface-3/85 px-2.5 text-[12px] font-medium text-fg-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
                   <span>{t('menu:about.ffmpegReady')}</span>
                 </span>
               ) : ffmpegOk === false ? (
-                <span className="inline-flex items-center gap-1.5 text-cut">
-                  <AlertCircle className="h-4 w-4" strokeWidth={1.75} />
+                <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-surface-3/85 px-2.5 text-[12px] font-medium text-fg-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-cut" />
                   <span>{t('menu:about.ffmpegMissing')}</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-fg-3">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-surface-3/85 px-2.5 text-[12px] font-medium text-fg-2">
+                  <Loader2 className="h-3 w-3 animate-spin text-accent" />
                   <span>{t('common:loading')}</span>
                 </span>
               )}
             </div>
 
-            <div className="h-px bg-line" />
-
             {/* Model Status Row */}
-            <div className="space-y-2">
+            <div className="space-y-2 px-3.5 py-2.5">
               <div className="flex items-center justify-between gap-3 text-[13px]">
-                <span className="text-fg-2">{t('menu:about.model')}</span>
+                <span className="font-medium text-fg-1">{t('menu:about.model')}</span>
                 {modelStatus?.ready ? (
-                  <span className="inline-flex items-center gap-1.5 text-success">
-                    <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-surface-3/85 px-2.5 text-[12px] font-medium text-fg-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-success" />
                     <span>{t('menu:about.modelReady')}</span>
-                    {modelStatus.sizeBytes ? (
-                      <span className="font-mono text-[12px] tabular-nums text-fg-3">
-                        ({formatBytes(modelStatus.sizeBytes)})
-                      </span>
-                    ) : null}
                   </span>
                 ) : modelStatus?.downloading ? (
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[12px] tabular-nums text-accent">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-surface-3/85 px-2.5 font-mono text-[12px] font-medium tabular-nums text-fg-1">
+                    <Loader2 className="h-3 w-3 animate-spin text-accent" />
                     <span>{t('menu:about.modelDownloading', { pct: downloadPct })}</span>
                   </span>
                 ) : (
                   <div className="flex items-center gap-2">
-                    <span className="text-warning">{t('menu:about.modelMissing')}</span>
                     <Button
                       variant="primary"
                       size="xs"
@@ -136,6 +135,10 @@ export function AboutDialog(): React.JSX.Element {
                       <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                       <span>{t('menu:about.downloadModel')}</span>
                     </Button>
+                    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-surface-3/85 px-2.5 text-[12px] font-medium text-fg-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+                      <span>{t('menu:about.modelMissing')}</span>
+                    </span>
                   </div>
                 )}
               </div>
@@ -150,27 +153,28 @@ export function AboutDialog(): React.JSX.Element {
               )}
 
               {modelStatus?.error && (
-                <p className="text-[12px] text-cut">{modelStatus.error}</p>
-              )}
-
-              {modelStatus?.path && (
-                <div className="flex items-baseline justify-between gap-3 pt-1 text-[12px]">
-                  <span className="shrink-0 text-fg-3">{t('menu:about.modelPath')}</span>
-                  <span
-                    className="truncate font-mono text-[11px] text-fg-2 select-text"
-                    title={modelStatus.path}
-                  >
-                    {modelStatus.path}
-                  </span>
-                </div>
+                <p className="text-[12px] text-cut select-text">{modelStatus.error}</p>
               )}
             </div>
+
+            {/* Jump to Analysis & Engine Settings */}
+            <button
+              type="button"
+              onClick={handleOpenEngineSettings}
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[12.5px] text-fg-2 transition-colors hover:bg-surface-3/50 hover:text-fg-1 cursor-pointer focus-visible:outline-none focus-visible:bg-surface-3/60"
+            >
+              <span className="flex items-center gap-2">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
+                <span>{t('settings:about.openEngineSettings')}</span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
+            </button>
           </div>
         </div>
 
-        {/* Stack Footer */}
-        <div className="border-t border-line bg-surface-2/40 px-6 py-3 text-center font-mono text-[11px] text-fg-3">
-          {t('menu:about.stack')}
+        {/* Copyright-Only Footer */}
+        <div className="flex items-center justify-center border-t border-line bg-surface-2/40 px-6 py-3 text-[11.5px] text-fg-3">
+          <span>{t('settings:about.copyright')}</span>
         </div>
       </DialogContent>
     </Dialog>

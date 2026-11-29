@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { AnalysisGroup, AnalysisSummary } from '@shared/types';
 import { cn } from '@/lib/utils';
+import { inputBaseClass } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ContextMenu,
@@ -257,7 +258,7 @@ export function GroupBar({
   };
 
   const basePillClass =
-    'inline-flex h-[var(--control-sm)] shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] transition-colors select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60';
+    'inline-flex h-[var(--control-sm)] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] transition-colors select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60';
 
   return (
     <div
@@ -274,8 +275,8 @@ export function GroupBar({
         className={cn(
           basePillClass,
           activeFilter === 'all'
-            ? 'border-accent/35 bg-accent-soft font-medium text-accent'
-            : 'border-transparent bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg-1',
+            ? 'bg-accent-soft font-medium text-accent'
+            : 'bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg-1',
         )}
       >
         <span>{t('library:groups.all')}</span>
@@ -301,10 +302,10 @@ export function GroupBar({
         className={cn(
           basePillClass,
           activeFilter === 'ungrouped'
-            ? 'border-accent/35 bg-accent-soft font-medium text-accent'
-            : 'border-transparent bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg-1',
+            ? 'bg-accent-soft font-medium text-accent'
+            : 'bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg-1',
           analysisDropTarget === 'ungrouped' &&
-            'border-accent bg-accent-soft text-accent ring-2 ring-accent',
+            'bg-accent-soft text-accent ring-2 ring-inset ring-accent',
         )}
       >
         <span>{t('library:groups.ungrouped')}</span>
@@ -357,7 +358,10 @@ export function GroupBar({
                 }
               }}
               placeholder={t('library:groups.placeholder')}
-              className="h-[var(--control-sm)] w-28 shrink-0 rounded-md border border-accent/70 bg-surface-2 px-2 text-[12.5px] font-medium text-fg-1 focus:outline-none select-text"
+              className={cn(
+                inputBaseClass,
+                'h-[var(--control-sm)] w-28 shrink-0 px-2 font-medium select-text',
+              )}
             />
           );
         }
@@ -390,10 +394,9 @@ export function GroupBar({
                   className={cn(
                     basePillClass,
                     isActive
-                      ? 'border-accent/35 bg-accent-soft font-medium text-accent'
-                      : 'border-transparent bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg-1',
-                    isAnalysisDrop &&
-                      'border-accent bg-accent-soft text-accent ring-2 ring-accent',
+                      ? 'bg-accent-soft font-medium text-accent'
+                      : 'bg-transparent text-fg-2 hover:bg-surface-2 hover:text-fg-1',
+                    isAnalysisDrop && 'bg-accent-soft text-accent ring-2 ring-inset ring-accent',
                     isDragging && 'opacity-45',
                   )}
                 >
@@ -468,7 +471,10 @@ export function GroupBar({
             }
           }}
           placeholder={t('library:groups.placeholder')}
-          className="h-[var(--control-sm)] w-32 shrink-0 rounded-md border border-accent/70 bg-surface-2 px-2 text-[12.5px] text-fg-1 placeholder:text-fg-3 focus:outline-none select-text"
+          className={cn(
+            inputBaseClass,
+            'h-[var(--control-sm)] w-32 shrink-0 px-2 select-text',
+          )}
         />
       ) : (
         <Tooltip>
@@ -477,7 +483,7 @@ export function GroupBar({
               type="button"
               onClick={() => setCreating(true)}
               aria-label={t('library:groups.newGroup')}
-              className="inline-flex h-[var(--control-sm)] w-[var(--control-sm)] shrink-0 items-center justify-center rounded-md border border-transparent text-fg-3 transition-colors hover:border-line hover:bg-surface-2 hover:text-fg-1 cursor-pointer"
+              className="inline-flex h-[var(--control-sm)] w-[var(--control-sm)] shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>

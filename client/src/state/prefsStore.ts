@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { syncElectronTitleBarOverlay } from '@/lib/desktop';
+import {
+  getDesktopBridge,
+  getInitialColorScheme,
+  isElectronDesktop,
+  setDesktopZoomFactor,
+  syncElectronTitleBarOverlay,
+} from '@/lib/desktop';
 
 export type LanguagePref = 'system' | 'en' | 'zh-CN';
 export type DensityPref = 'comfortable' | 'compact';
@@ -13,10 +19,11 @@ export type ThemePref =
   | 'mist-neutral'
   | 'graphite-neutral'
   | 'obsidian-neutral';
+export type LatinFontPref = 'bundled' | 'system';
 export type ViewMode = 'workbench' | 'storyboard' | 'monitor';
 export type StartupPage = 'workspace' | 'library';
 export type TimelinePreset = 'overview' | 'pacing' | 'review' | 'all' | 'custom';
-export type TimelineLaneKey = 'shots' | 'pacing' | 'audio' | 'detection' | 'color';
+export type TimelineLaneKey = 'structure' | 'shots' | 'pacing' | 'audio' | 'detection' | 'color';
 export type VisibleLanes = Record<TimelineLaneKey, boolean>;
 export type LaneHeights = Record<TimelineLaneKey, number>;
 export type PacingMetric = 'cpm' | 'asl';
@@ -40,14 +47,31 @@ export const PREFS_STORAGE_KEY = 'cutaway.prefs.v1';
 export const LEGACY_PREFS_STORAGE_KEY = 'cutscope.prefs.v1';
 export const MAX_RECENT_ANALYSES = 8;
 
+export const UI_ZOOM_STEPS = [
+  0.75, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.25, 1.35, 1.5,
+] as const;
+
+export const MIN_UI_ZOOM = UI_ZOOM_STEPS[0];
+export const MAX_UI_ZOOM = UI_ZOOM_STEPS[UI_ZOOM_STEPS.length - 1];
+
+export function clampUiZoom(factor: number): number {
+  if (!Number.isFinite(factor)) return 1;
+  return Math.max(MIN_UI_ZOOM, Math.min(MAX_UI_ZOOM, Math.round(factor * 100) / 100));
+}
+
+export function getInitialSystemNeutralTheme(): ThemePref {
+  return getInitialColorScheme() === 'light' ? 'mist-neutral' : 'graphite-neutral';
+}
+
 export const TIMELINE_PRESET_LANES: Record<Exclude<TimelinePreset, 'custom'>, VisibleLanes> = {
-  overview: { shots: true, pacing: true, audio: false, detection: false, color: true },
-  pacing: { shots: true, pacing: true, audio: true, detection: false, color: false },
-  review: { shots: true, pacing: false, audio: false, detection: true, color: false },
-  all: { shots: true, pacing: true, audio: true, detection: true, color: true },
+  overview: { structure: true, shots: true, pacing: true, audio: false, detection: false, color: true },
+  pacing: { structure: false, shots: true, pacing: true, audio: true, detection: false, color: false },
+  review: { structure: false, shots: true, pacing: false, audio: false, detection: true, color: false },
+  all: { structure: true, shots: true, pacing: true, audio: true, detection: true, color: true },
 };
 
 export const DEFAULT_LANE_HEIGHTS: LaneHeights = {
+  structure: 32,
   shots: 72,
   pacing: 56,
   audio: 40,
@@ -66,6 +90,10 @@ export interface PrefsData {
   language: LanguagePref;
   density: DensityPref;
   theme: ThemePref;
+  uiZoom: number;
+  latinFont: LatinFontPref;
+  fallbackFont: string;
+  onboardingCompleted: boolean;
   pointerCursor: boolean;
   startupPage: StartupPage;
   viewMode: ViewMode;
@@ -79,6 +107,7 @@ export interface PrefsData {
   timelineHoverMode: TimelineHoverMode;
   visibleLanes: VisibleLanes;
   laneHeights: LaneHeights;
+  showStructureOverlay: boolean;
   pacingMetric: PacingMetric;
   storyboardPreviewMode: StoryboardPreviewMode;
   storyboardDensity: StoryboardDensity;
@@ -101,6 +130,12 @@ export interface PrefsStore extends PrefsData {
   setLanguage: (language: LanguagePref) => void;
   setDensity: (density: DensityPref) => void;
   setTheme: (theme: ThemePref) => void;
+  setUiZoom: (factor: number) => void;
+  stepUiZoom: (direction: 1 | -1) => void;
+  resetUiZoom: () => void;
+  setLatinFont: (latinFont: LatinFontPref) => void;
+  setFallbackFont: (fallbackFont: string) => void;
+  setOnboardingCompleted: (completed: boolean) => void;
   setPointerCursor: (enabled: boolean) => void;
   togglePointerCursor: () => void;
   setStartupPage: (page: StartupPage) => void;
@@ -118,6 +153,8 @@ export interface PrefsStore extends PrefsData {
   setLaneVisible: (lane: TimelineLaneKey, visible: boolean) => void;
   toggleLaneVisible: (lane: TimelineLaneKey) => void;
   setLaneHeight: (lane: TimelineLaneKey, height: number) => void;
+  setShowStructureOverlay: (show: boolean) => void;
+  toggleStructureOverlay: () => void;
   setPacingMetric: (metric: PacingMetric) => void;
   setStoryboardPreviewMode: (mode: StoryboardPreviewMode) => void;
   setStoryboardDensity: (density: StoryboardDensity) => void;
@@ -142,40 +179,47 @@ export interface PrefsStore extends PrefsData {
   resetPrefs: () => void;
 }
 
-const DEFAULT_PREFS: PrefsData = {
-  language: 'system',
-  density: 'comfortable',
-  theme: 'obsidian',
-  pointerCursor: false,
-  startupPage: 'workspace',
-  viewMode: 'workbench',
-  showLibrary: true,
-  showInspector: true,
-  workbenchSplit: 60,
-  librarySize: 288,
-  inspectorSize: 320,
-  timelineSize: 44,
-  timelinePreset: 'overview',
-  timelineHoverMode: 'anchored',
-  visibleLanes: { ...TIMELINE_PRESET_LANES.overview },
-  laneHeights: { ...DEFAULT_LANE_HEIGHTS },
-  pacingMetric: 'cpm',
-  storyboardPreviewMode: 'scrub',
-  storyboardDensity: 'normal',
-  storyboardColorByDuration: false,
-  defaultTimecodeMode: 'tc',
-  defaultPlaybackRate: 1,
-  defaultCutThreshold: 0.5,
-  defaultMinShotSec: 0.25,
-  defaultPacingWindowSec: 10,
-  autoOpenOnComplete: 'when-idle',
-  desktopNotifications: true,
-  libraryViewMode: 'grid',
-  showLibraryPageInspector: true,
-  collapsedGroupIds: [],
-  inspectorCollapsed: { ...DEFAULT_INSPECTOR_COLLAPSED },
-  recentAnalysisIds: [],
-};
+function createDefaultPrefs(): PrefsData {
+  return {
+    language: 'system',
+    density: 'comfortable',
+    theme: getInitialSystemNeutralTheme(),
+    uiZoom: 1,
+    latinFont: 'bundled',
+    fallbackFont: '',
+    onboardingCompleted: false,
+    pointerCursor: false,
+    startupPage: 'workspace',
+    viewMode: 'workbench',
+    showLibrary: true,
+    showInspector: true,
+    workbenchSplit: 60,
+    librarySize: 288,
+    inspectorSize: 320,
+    timelineSize: 44,
+    timelinePreset: 'overview',
+    timelineHoverMode: 'anchored',
+    visibleLanes: { ...TIMELINE_PRESET_LANES.overview },
+    laneHeights: { ...DEFAULT_LANE_HEIGHTS },
+    showStructureOverlay: true,
+    pacingMetric: 'cpm',
+    storyboardPreviewMode: 'scrub',
+    storyboardDensity: 'normal',
+    storyboardColorByDuration: false,
+    defaultTimecodeMode: 'tc',
+    defaultPlaybackRate: 1,
+    defaultCutThreshold: 0.5,
+    defaultMinShotSec: 0.25,
+    defaultPacingWindowSec: 10,
+    autoOpenOnComplete: 'when-idle',
+    desktopNotifications: true,
+    libraryViewMode: 'grid',
+    showLibraryPageInspector: true,
+    collapsedGroupIds: [],
+    inspectorCollapsed: { ...DEFAULT_INSPECTOR_COLLAPSED },
+    recentAnalysisIds: [],
+  };
+}
 
 export function applyDensityToDom(density: DensityPref): void {
   if (typeof document === 'undefined') return;
@@ -192,11 +236,53 @@ export function applyPointerCursorToDom(pointerCursor: boolean): void {
   document.documentElement.dataset.pointerCursor = pointerCursor ? 'true' : 'false';
 }
 
+export function applyFontPrefs(latinFont: LatinFontPref, fallbackFont: string): void {
+  if (typeof document === 'undefined') return;
+  const style = document.documentElement.style;
+
+  if (latinFont === 'system') {
+    style.setProperty(
+      '--font-latin-sans',
+      'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI"',
+    );
+    style.setProperty(
+      '--font-latin-mono',
+      'ui-monospace, "SF Mono", "Cascadia Mono", Consolas',
+    );
+  } else {
+    style.removeProperty('--font-latin-sans');
+    style.removeProperty('--font-latin-mono');
+  }
+
+  const trimmedFallback = typeof fallbackFont === 'string' ? fallbackFont.trim() : '';
+  if (trimmedFallback) {
+    const escaped = trimmedFallback.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    style.setProperty('--font-cjk-fallback', `"${escaped}", var(--font-cjk-default)`);
+  } else {
+    style.removeProperty('--font-cjk-fallback');
+  }
+}
+
+export function applyZoomPref(factor: number): void {
+  const clamped = clampUiZoom(factor);
+  if (isElectronDesktop()) {
+    setDesktopZoomFactor(clamped);
+    if (typeof document !== 'undefined') {
+      document.documentElement.style.zoom = '';
+    }
+    return;
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.zoom = clamped === 1 ? '' : String(clamped);
+  }
+}
+
 function detectMatchingPreset(lanes: VisibleLanes): TimelinePreset {
   const presets: Array<Exclude<TimelinePreset, 'custom'>> = ['overview', 'pacing', 'review', 'all'];
   for (const preset of presets) {
     const target = TIMELINE_PRESET_LANES[preset];
     if (
+      lanes.structure === target.structure &&
       lanes.shots === target.shots &&
       lanes.pacing === target.pacing &&
       lanes.audio === target.audio &&
@@ -215,26 +301,81 @@ const noopStorage: StateStorage = {
   removeItem: () => {},
 };
 
+function readLocalStorageWithLegacy(ls: Storage, name: string): string | null {
+  try {
+    const current = ls.getItem(name);
+    if (current !== null) return current;
+    if (name === PREFS_STORAGE_KEY) {
+      const legacy = ls.getItem(LEGACY_PREFS_STORAGE_KEY);
+      if (legacy !== null) {
+        try {
+          ls.setItem(name, legacy);
+        } catch {
+          // Ignore storage quota errors during migration
+        }
+        return legacy;
+      }
+    }
+  } catch {
+    // Ignore localStorage access errors
+  }
+  return null;
+}
+
 function getSafeStorage(): StateStorage {
-  if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
-    const ls = window.localStorage;
+  const bridge = getDesktopBridge();
+  const ls =
+    typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
+      ? window.localStorage
+      : null;
+
+  if (bridge?.readPrefsSync && bridge?.writePrefs) {
     return {
       getItem: (name: string) => {
-        const current = ls.getItem(name);
-        if (current !== null) return current;
         if (name === PREFS_STORAGE_KEY) {
-          const legacy = ls.getItem(LEGACY_PREFS_STORAGE_KEY);
-          if (legacy !== null) {
-            try {
-              ls.setItem(name, legacy);
-            } catch {
-              // Ignore storage quota errors during migration
+          const fromDisk = bridge.readPrefsSync?.() ?? null;
+          if (fromDisk !== null) return fromDisk;
+          if (ls) {
+            const migrated = readLocalStorageWithLegacy(ls, name);
+            if (migrated !== null) {
+              bridge.writePrefs?.(migrated);
+              return migrated;
             }
-            return legacy;
+          }
+          return null;
+        }
+        return ls ? readLocalStorageWithLegacy(ls, name) : null;
+      },
+      setItem: (name: string, value: string) => {
+        if (name === PREFS_STORAGE_KEY) {
+          bridge.writePrefs?.(value);
+        }
+        if (ls) {
+          try {
+            ls.setItem(name, value);
+          } catch {
+            // Ignore mirror quota errors
           }
         }
-        return null;
       },
+      removeItem: (name: string) => {
+        if (name === PREFS_STORAGE_KEY) {
+          bridge.writePrefs?.(null);
+        }
+        if (ls) {
+          try {
+            ls.removeItem(name);
+          } catch {
+            // Ignore mirror removal errors
+          }
+        }
+      },
+    };
+  }
+
+  if (ls) {
+    return {
+      getItem: (name: string) => readLocalStorageWithLegacy(ls, name),
       setItem: (name: string, value: string) => {
         ls.setItem(name, value);
       },
@@ -243,13 +384,14 @@ function getSafeStorage(): StateStorage {
       },
     };
   }
+
   return noopStorage;
 }
 
 export const usePrefsStore = create<PrefsStore>()(
   persist(
     (set, get) => ({
-      ...DEFAULT_PREFS,
+      ...createDefaultPrefs(),
 
       setLanguage: (language) => set({ language }),
 
@@ -264,6 +406,52 @@ export const usePrefsStore = create<PrefsStore>()(
         syncElectronTitleBarOverlay(theme, get().density);
         set({ theme });
       },
+
+      setUiZoom: (factor) => {
+        const uiZoom = clampUiZoom(factor);
+        applyZoomPref(uiZoom);
+        set({ uiZoom });
+      },
+
+      stepUiZoom: (direction) => {
+        const current = clampUiZoom(get().uiZoom);
+        let next = current;
+        if (direction > 0) {
+          const higher = UI_ZOOM_STEPS.find((step) => step > current + 0.001);
+          next = higher ?? MAX_UI_ZOOM;
+        } else {
+          for (let i = UI_ZOOM_STEPS.length - 1; i >= 0; i -= 1) {
+            if (UI_ZOOM_STEPS[i] < current - 0.001) {
+              next = UI_ZOOM_STEPS[i];
+              break;
+            }
+          }
+          if (next === current && current > MIN_UI_ZOOM) {
+            next = MIN_UI_ZOOM;
+          }
+        }
+        applyZoomPref(next);
+        set({ uiZoom: next });
+      },
+
+      resetUiZoom: () => {
+        applyZoomPref(1);
+        set({ uiZoom: 1 });
+      },
+
+      setLatinFont: (latinFont) => {
+        const next: LatinFontPref = latinFont === 'system' ? 'system' : 'bundled';
+        applyFontPrefs(next, get().fallbackFont);
+        set({ latinFont: next });
+      },
+
+      setFallbackFont: (fallbackFont) => {
+        const next = typeof fallbackFont === 'string' ? fallbackFont : '';
+        applyFontPrefs(get().latinFont, next);
+        set({ fallbackFont: next });
+      },
+
+      setOnboardingCompleted: (onboardingCompleted) => set({ onboardingCompleted }),
 
       setPointerCursor: (pointerCursor) => {
         applyPointerCursorToDom(pointerCursor);
@@ -332,6 +520,11 @@ export const usePrefsStore = create<PrefsStore>()(
         })),
 
       setPacingMetric: (pacingMetric) => set({ pacingMetric }),
+
+      setShowStructureOverlay: (showStructureOverlay) => set({ showStructureOverlay }),
+
+      toggleStructureOverlay: () =>
+        set((s) => ({ showStructureOverlay: !s.showStructureOverlay })),
       setStoryboardPreviewMode: (storyboardPreviewMode) => set({ storyboardPreviewMode }),
       setStoryboardDensity: (storyboardDensity) => set({ storyboardDensity }),
       setStoryboardColorByDuration: (storyboardColorByDuration) =>
@@ -395,17 +588,17 @@ export const usePrefsStore = create<PrefsStore>()(
         })),
 
       resetPrefs: () => {
-        applyDensityToDom(DEFAULT_PREFS.density);
-        applyThemeToDom(DEFAULT_PREFS.theme);
-        applyPointerCursorToDom(DEFAULT_PREFS.pointerCursor);
-        syncElectronTitleBarOverlay(DEFAULT_PREFS.theme, DEFAULT_PREFS.density);
+        const defaults = createDefaultPrefs();
+        const onboardingCompleted = get().onboardingCompleted;
+        applyDensityToDom(defaults.density);
+        applyThemeToDom(defaults.theme);
+        applyPointerCursorToDom(defaults.pointerCursor);
+        applyFontPrefs(defaults.latinFont, defaults.fallbackFont);
+        applyZoomPref(defaults.uiZoom);
+        syncElectronTitleBarOverlay(defaults.theme, defaults.density);
         set({
-          ...DEFAULT_PREFS,
-          visibleLanes: { ...TIMELINE_PRESET_LANES.overview },
-          laneHeights: { ...DEFAULT_LANE_HEIGHTS },
-          collapsedGroupIds: [],
-          inspectorCollapsed: { ...DEFAULT_INSPECTOR_COLLAPSED },
-          recentAnalysisIds: [],
+          ...defaults,
+          onboardingCompleted,
         });
       },
     }),
@@ -416,6 +609,10 @@ export const usePrefsStore = create<PrefsStore>()(
         language: state.language,
         density: state.density,
         theme: state.theme,
+        uiZoom: state.uiZoom,
+        latinFont: state.latinFont,
+        fallbackFont: state.fallbackFont,
+        onboardingCompleted: state.onboardingCompleted,
         pointerCursor: state.pointerCursor,
         startupPage: state.startupPage,
         viewMode: state.viewMode,
@@ -429,6 +626,7 @@ export const usePrefsStore = create<PrefsStore>()(
         timelineHoverMode: state.timelineHoverMode,
         visibleLanes: state.visibleLanes,
         laneHeights: state.laneHeights,
+        showStructureOverlay: state.showStructureOverlay,
         pacingMetric: state.pacingMetric,
         storyboardPreviewMode: state.storyboardPreviewMode,
         storyboardDensity: state.storyboardDensity,
@@ -446,11 +644,32 @@ export const usePrefsStore = create<PrefsStore>()(
         inspectorCollapsed: state.inspectorCollapsed,
         recentAnalysisIds: state.recentAnalysisIds,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<PrefsData> | undefined) ?? {};
+        return {
+          ...currentState,
+          ...persisted,
+          visibleLanes: {
+            ...currentState.visibleLanes,
+            ...(persisted.visibleLanes ?? {}),
+          },
+          laneHeights: {
+            ...currentState.laneHeights,
+            ...(persisted.laneHeights ?? {}),
+          },
+          inspectorCollapsed: {
+            ...currentState.inspectorCollapsed,
+            ...(persisted.inspectorCollapsed ?? {}),
+          },
+        };
+      },
       onRehydrateStorage: () => (state) => {
         if (state) {
           applyDensityToDom(state.density);
           applyThemeToDom(state.theme);
           applyPointerCursorToDom(state.pointerCursor);
+          applyFontPrefs(state.latinFont, state.fallbackFont);
+          applyZoomPref(state.uiZoom);
           syncElectronTitleBarOverlay(state.theme, state.density);
         }
       },

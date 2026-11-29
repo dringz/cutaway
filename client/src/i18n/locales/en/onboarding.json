@@ -1,0 +1,38 @@
+{
+  "dialogTitle": "Welcome to Cutaway",
+  "dialogDescription": "A quick look at Cutaway before you begin.",
+  "stepCounter": "{{current}} / {{total}}",
+  "stepDotAria": "Go to step {{step}}",
+  "actions": {
+    "skip": "Skip",
+    "back": "Back",
+    "next": "Continue",
+    "getStarted": "Get Started"
+  },
+  "steps": {
+    "welcome": {
+      "title": "Welcome to Cutaway",
+      "description": "Drop in a video and see its edit structure and pacing come into focus in seconds."
+    },
+    "neural": {
+      "title": "Every Cut, Mapped Locally",
+      "description": "Automatic scene detection and pacing curves run right on your device — no manual marking, no uploads."
+    },
+    "workspace": {
+      "title": "Read the Rhythm at a Glance",
+      "description": "Switch effortlessly between timeline, storyboard, and library to inspect every beat with precision."
+    },
+    "setup": {
+      "title": "Make It Yours",
+      "description": "Pick your language and look to start. You can change these anytime in Settings.",
+      "languageLabel": "Language",
+      "appearanceLabel": "Appearance",
+      "themes": {
+        "mist-neutral": "Mist Neutral",
+        "graphite-neutral": "Graphite Neutral",
+        "mist": "Mist",
+        "obsidian": "Obsidian"
+      }
+    }
+  }
+}

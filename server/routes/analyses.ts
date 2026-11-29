@@ -15,14 +15,21 @@ import type {
 import {
   deleteAnalysis,
   getAnalysis,
-  getAnalysisDir,
+  getAnalysisDirInRoot,
   getDataDir,
   getGroup,
+  getPrimaryStorageDir,
   listAnalyses,
+  resolveAnalysisDir,
   restoreAnalysis,
   updateAnalysis,
 } from '../db.js';
-import { getJobEvent, startAnalysisJob, subscribeToJob } from '../services/analyzer.js';
+import {
+  getInFlightAnalysisDir,
+  getJobEvent,
+  startAnalysisJob,
+  subscribeToJob,
+} from '../services/analyzer.js';
 import { checkFfmpegAvailable, extractSingleFrame } from '../services/ffmpeg.js';
 import { downloadModel, getModelStatus } from '../services/modelManager.js';
 
@@ -135,7 +142,8 @@ export function createApiRoutes(): Hono {
       }
 
       const analysisId = crypto.randomUUID();
-      const analysisDir = getAnalysisDir(analysisId);
+      const primaryStorage = getPrimaryStorageDir();
+      const analysisDir = getAnalysisDirInRoot(primaryStorage.path, analysisId);
       await fsp.mkdir(analysisDir, { recursive: true });
       createdAnalysisDir = analysisDir;
 
@@ -154,6 +162,7 @@ export function createApiRoutes(): Hono {
         sourceType: 'upload',
         title,
         analysisId,
+        storageDir: primaryStorage.path,
       });
       createdAnalysisDir = null;
 
@@ -203,10 +212,12 @@ export function createApiRoutes(): Hono {
     const rawTitle = typeof body.title === 'string' ? body.title.trim() : '';
     const title = rawTitle || path.basename(resolvedPath, path.extname(resolvedPath));
 
+    const primaryStorage = getPrimaryStorageDir();
     const jobId = startAnalysisJob({
       filePath: resolvedPath,
       sourceType: 'local-path',
       title,
+      storageDir: primaryStorage.path,
     });
 
     return c.json({ jobId });
@@ -322,12 +333,13 @@ export function createApiRoutes(): Hono {
     const permanentParam = c.req.query('permanent');
     const permanent = permanentParam === 'true' || permanentParam === '1';
 
+    const analysisDir = permanent ? resolveAnalysisDir(id) : null;
     const deleted = deleteAnalysis(id, permanent);
     if (!deleted) {
       return c.json(apiError('Analysis not found', 'ANALYSIS_NOT_FOUND', { id }), 404);
     }
-    if (permanent) {
-      await fsp.rm(getAnalysisDir(id), { recursive: true, force: true }).catch(() => undefined);
+    if (permanent && analysisDir) {
+      await fsp.rm(analysisDir, { recursive: true, force: true }).catch(() => undefined);
     }
     return c.json({ ok: true });
   });
@@ -430,7 +442,7 @@ export function createApiRoutes(): Hono {
 
   api.get('/analyses/:id/sprite', async (c) => {
     const id = c.req.param('id');
-    const spritePath = path.join(getAnalysisDir(id), 'sprite.webp');
+    const spritePath = path.join(resolveAnalysisDir(id, getInFlightAnalysisDir(id)), 'sprite.webp');
     try {
       const data = await fsp.readFile(spritePath);
       return new Response(data, {
@@ -448,7 +460,7 @@ export function createApiRoutes(): Hono {
 
   api.get('/analyses/:id/cover', async (c) => {
     const id = c.req.param('id');
-    const coverPath = path.join(getAnalysisDir(id), 'cover.webp');
+    const coverPath = path.join(resolveAnalysisDir(id, getInFlightAnalysisDir(id)), 'cover.webp');
     try {
       const data = await fsp.readFile(coverPath);
       return new Response(data, {
@@ -475,7 +487,11 @@ export function createApiRoutes(): Hono {
     const rawTs = Number.isFinite(tParam) ? tParam : 0;
     const clampedTs = Math.max(0, Math.min(analysis.durationSec, rawTs));
     const bucketMs = Math.round(clampedTs * 50) * 20;
-    const framePath = path.join(getAnalysisDir(id), 'frames', `frame_${bucketMs}ms.webp`);
+    const framePath = path.join(
+      resolveAnalysisDir(id, getInFlightAnalysisDir(id)),
+      'frames',
+      `frame_${bucketMs}ms.webp`,
+    );
 
     try {
       if (!fs.existsSync(framePath)) {

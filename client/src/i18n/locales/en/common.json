@@ -26,6 +26,9 @@
     "resetManualEdits": "Reset manual edits",
     "resetConfig": "Reset detection parameters",
     "editNote": "Edit shot note",
+    "addStructure": "Add structure section",
+    "editStructure": "Edit structure section",
+    "deleteStructure": "Delete structure section",
     "deleteAnalysis": "Delete \"{{title}}\""
   },
   "cancel": "Cancel",
@@ -46,6 +49,7 @@
   "done": "Done",
   "loading": "Loading…",
   "untitled": "Untitled",
+  "dropFormats": "MP4, MOV, MKV, WebM",
   "density": {
     "label": "Density",
     "comfortable": "Comfortable",

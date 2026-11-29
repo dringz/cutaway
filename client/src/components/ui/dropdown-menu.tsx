@@ -36,12 +36,13 @@ DropdownMenuSubTrigger.displayName = DropdownMenuPrimitive.SubTrigger.displayNam
 export const DropdownMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
->(({ className, ...props }, ref) => (
+>(({ className, alignOffset = -5, ...props }, ref) => (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.SubContent
       ref={ref}
+      alignOffset={alignOffset}
       className={cn(
-        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl cs-menu-motion',
+        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-sm cs-menu-motion',
         className,
       )}
       {...props}
@@ -59,7 +60,7 @@ export const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl cs-menu-motion',
+        'z-50 min-w-[172px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-sm cs-menu-motion',
         className,
       )}
       {...props}

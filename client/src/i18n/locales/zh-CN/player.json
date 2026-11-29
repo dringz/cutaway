@@ -23,6 +23,7 @@
     "cycleHint": "点击切换时间显示模式"
   },
   "hudShot": "镜头 {{current}} / {{total}}",
+  "structureOverlay": "显示结构标注",
   "videoUnavailable": "视频文件不可用",
   "analyzingBufferHint": "后台正在分析视频，播放可能略有缓冲"
 }

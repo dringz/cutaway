@@ -123,7 +123,7 @@ export function CommandPalette(): React.JSX.Element {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t('menu:commandPalette.placeholder')}
-            className="h-full w-full bg-transparent text-[14px] text-fg-1 placeholder:text-fg-3 outline-none select-text"
+            className="h-full w-full bg-transparent text-[14px] text-fg-1 placeholder:text-fg-3 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0 select-text"
           />
           <kbd className="shrink-0 rounded-sm border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-fg-3">
             Esc
@@ -149,7 +149,7 @@ export function CommandPalette(): React.JSX.Element {
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => executeSelected(idx)}
                   className={cn(
-                    'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer',
+                    'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-[13px] cursor-pointer',
                     isSelected && item.enabled
                       ? 'bg-accent-soft text-fg-1'
                       : isSelected

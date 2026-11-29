@@ -26,6 +26,7 @@ import { useJobsStore, type JobItem } from '@/state/jobsStore';
 import { usePrefsStore } from '@/state/prefsStore';
 import { useUIStore } from '@/state/uiStore';
 import { Button } from '@/components/ui/button';
+import { inputBaseClass } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -452,7 +453,10 @@ export function LibrarySidebar(): React.JSX.Element {
                             cancelRename();
                           }
                         }}
-                        className="h-6 w-full rounded-sm border border-accent/60 bg-surface-2 px-1.5 text-[13px] font-medium text-fg-1 focus:outline-none select-text"
+                        className={cn(
+                          inputBaseClass,
+                          'h-6 w-full rounded-sm px-1.5 text-[13px] font-medium select-text',
+                        )}
                       />
                     ) : (
                       <>
@@ -723,7 +727,10 @@ export function LibrarySidebar(): React.JSX.Element {
                 }
               }}
               placeholder={t('library:searchPlaceholder')}
-              className="h-[var(--control-sm)] w-full rounded-sm border border-line bg-surface-2 pl-8 pr-7 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
+              className={cn(
+                inputBaseClass,
+                'h-[var(--control-sm)] w-full rounded-sm pl-8 pr-7 text-[13px] select-text',
+              )}
             />
             {query && (
               <button

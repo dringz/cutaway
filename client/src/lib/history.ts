@@ -1,4 +1,4 @@
-import type { AnalysisDoc, AnalysisSummary } from '@shared/types';
+import type { AnalysisDoc, AnalysisSummary, StructureSegment } from '@shared/types';
 
 export const DEFAULT_MAX_HISTORY = 100;
 export const DEFAULT_MERGE_WINDOW_MS = 1500;
@@ -93,7 +93,31 @@ export function cloneAnalysisDoc(doc: AnalysisDoc): AnalysisDoc {
       removedFrames: [...doc.manualEdits.removedFrames],
     },
     notes: { ...doc.notes },
+    structure: (doc.structure ?? []).map((seg) => ({
+      id: seg.id,
+      startSec: seg.startSec,
+      endSec: seg.endSec,
+      text: seg.text,
+    })),
   };
+}
+
+function areStructureSegmentsEqual(
+  a: readonly StructureSegment[],
+  b: readonly StructureSegment[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (
+      a[i].id !== b[i].id ||
+      a[i].startSec !== b[i].startSec ||
+      a[i].endSec !== b[i].endSec ||
+      a[i].text !== b[i].text
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function areNumberArraysEqual(a: readonly number[], b: readonly number[]): boolean {
@@ -122,7 +146,8 @@ export function areDocsEqual(a: AnalysisDoc, b: AnalysisDoc): boolean {
     a.config.pacingWindowSec === b.config.pacingWindowSec &&
     areNumberArraysEqual(a.manualEdits.addedFrames, b.manualEdits.addedFrames) &&
     areNumberArraysEqual(a.manualEdits.removedFrames, b.manualEdits.removedFrames) &&
-    areNotesEqual(a.notes, b.notes)
+    areNotesEqual(a.notes, b.notes) &&
+    areStructureSegmentsEqual(a.structure ?? [], b.structure ?? [])
   );
 }
 

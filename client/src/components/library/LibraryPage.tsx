@@ -9,38 +9,50 @@ import {
 } from 'react-resizable-panels';
 import {
   ArrowUpDown,
+  CheckSquare,
   ChevronDown,
   Film,
-  FolderInput,
   FolderOpen,
   FolderPlus,
-  FolderX,
   LayoutGrid,
   List,
   PanelRight,
   Search,
-  Trash2,
   X,
 } from 'lucide-react';
 import type { AnalysisSummary } from '@shared/types';
 import { patchAnalysis } from '@/lib/api';
 import { analysisCache } from '@/lib/analysisCache';
 import { cn } from '@/lib/utils';
+import { formatShortcut } from '@/commands/formatShortcut';
 import { isEditableTarget } from '@/commands/keyboard';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { usePrefsStore } from '@/state/prefsStore';
 import { useUIStore } from '@/state/uiStore';
 import { Button } from '@/components/ui/button';
+import { inputBaseClass } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
 import {
   Dialog,
   DialogContent,
@@ -83,7 +95,7 @@ async function copyText(text: string): Promise<void> {
 }
 
 export function LibraryPage(): React.JSX.Element {
-  const { t, i18n } = useTranslation(['library', 'common']);
+  const { t, i18n } = useTranslation(['library', 'menu', 'common']);
 
   const summaries = useAnalysisStore((s) => s.summaries);
   const groups = useAnalysisStore((s) => s.groups);
@@ -110,8 +122,14 @@ export function LibraryPage(): React.JSX.Element {
   const activePage = useUIStore((s) => s.activePage);
   const setActivePage = useUIStore((s) => s.setActivePage);
   const openImport = useUIStore((s) => s.openImport);
+  const newGroupTrigger = useUIStore((s) => s.newGroupTrigger);
   const hasModalOpen = useUIStore(
-    (s) => s.importOpen || s.shortcutsOpen || s.aboutOpen || s.commandPaletteOpen,
+    (s) =>
+      s.importOpen ||
+      s.shortcutsOpen ||
+      s.aboutOpen ||
+      s.commandPaletteOpen ||
+      s.onboardingOpen,
   );
 
   const [groupFilter, setGroupFilter] = React.useState<GroupFilter>('all');
@@ -119,16 +137,18 @@ export function LibraryPage(): React.JSX.Element {
   const [sortBy, setSortBy] = React.useState<LibrarySortMode>('newest');
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set());
   const [anchorId, setAnchorId] = React.useState<string | null>(null);
+  const [focusId, setFocusId] = React.useState<string | null>(null);
   const [renamingId, setRenamingId] = React.useState<string | null>(null);
   const [renameDraft, setRenameDraft] = React.useState('');
 
-  // "New group from selection" dialog state
+  // "New group" / "New group from selection" dialog state
   const [newGroupDialogIds, setNewGroupDialogIds] = React.useState<string[] | null>(null);
   const [newGroupName, setNewGroupName] = React.useState('');
   const [newGroupColor, setNewGroupColor] = React.useState<string | null>(null);
   const [creatingGroupBusy, setCreatingGroupBusy] = React.useState(false);
 
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
+  const gridContainerRef = React.useRef<HTMLDivElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const newGroupInputRef = React.useRef<HTMLInputElement>(null);
   const inspectorPanelRef = React.useRef<PanelImperativeHandle | null>(null);
@@ -234,9 +254,12 @@ export function LibraryPage(): React.JSX.Element {
     onSelectionChange: (next) => {
       setSelectedIds(next);
       if (next.size === 1) {
-        setAnchorId(Array.from(next)[0]);
+        const onlyId = Array.from(next)[0];
+        setAnchorId(onlyId);
+        setFocusId(onlyId);
       } else if (next.size === 0) {
         setAnchorId(null);
+        setFocusId(null);
       }
     },
     enabled: !renamingId && newGroupDialogIds === null,
@@ -333,6 +356,29 @@ export function LibraryPage(): React.JSX.Element {
     setNewGroupColor(null);
   }, []);
 
+  const prevNewGroupTriggerRef = React.useRef(newGroupTrigger);
+  React.useEffect(() => {
+    if (newGroupTrigger !== prevNewGroupTriggerRef.current) {
+      prevNewGroupTriggerRef.current = newGroupTrigger;
+      if (activePage === 'library') {
+        handleOpenNewGroupFromSelection([]);
+      }
+    }
+  }, [newGroupTrigger, activePage, handleOpenNewGroupFromSelection]);
+
+  const handleClearSelection = React.useCallback(() => {
+    setSelectedIds(new Set());
+    setAnchorId(null);
+    setFocusId(null);
+  }, []);
+
+  const handleSelectAll = React.useCallback(() => {
+    if (filteredItems.length === 0) return;
+    setSelectedIds(new Set(filteredItems.map((it) => it.id)));
+    setAnchorId(filteredItems[0].id);
+    setFocusId(filteredItems[filteredItems.length - 1].id);
+  }, [filteredItems]);
+
   const handleSubmitNewGroupDialog = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newGroupName.trim();
@@ -372,6 +418,7 @@ export function LibraryPage(): React.JSX.Element {
             for (const id of rangeIds) next.add(id);
             return next;
           });
+          setFocusId(item.id);
           return;
         }
       }
@@ -387,11 +434,13 @@ export function LibraryPage(): React.JSX.Element {
           return next;
         });
         setAnchorId(item.id);
+        setFocusId(item.id);
         return;
       }
 
       setSelectedIds(new Set([item.id]));
       setAnchorId(item.id);
+      setFocusId(item.id);
     },
     [anchorId, filteredItems],
   );
@@ -407,12 +456,14 @@ export function LibraryPage(): React.JSX.Element {
       return next;
     });
     setAnchorId(item.id);
+    setFocusId(item.id);
   }, []);
 
   const handleItemContextMenuOpen = React.useCallback((item: AnalysisSummary) => {
     setSelectedIds((prev) => {
       if (prev.has(item.id)) return prev;
       setAnchorId(item.id);
+      setFocusId(item.id);
       return new Set([item.id]);
     });
   }, []);
@@ -426,6 +477,7 @@ export function LibraryPage(): React.JSX.Element {
       if (!selectedIds.has(item.id)) {
         setSelectedIds(new Set([item.id]));
         setAnchorId(item.id);
+        setFocusId(item.id);
       }
 
       e.dataTransfer.setData(ANALYSIS_IDS_MIME, JSON.stringify(dragIds));
@@ -483,15 +535,108 @@ export function LibraryPage(): React.JSX.Element {
       }
 
       if (isEditableTarget(e.target)) return;
+      if (document.querySelector('[role="menu"][data-state="open"]')) return;
 
       // Mod+A selects all visible items
       if (isMod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        const allVisible = new Set(filteredItems.map((it) => it.id));
-        setSelectedIds(allVisible);
-        if (filteredItems.length > 0) {
-          setAnchorId(filteredItems[0].id);
+        handleSelectAll();
+        return;
+      }
+
+      // Arrow / Home / End navigation across Grid & List views
+      if (
+        !isMod &&
+        !e.altKey &&
+        (e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight' ||
+          e.key === 'Home' ||
+          e.key === 'End')
+      ) {
+        const len = filteredItems.length;
+        if (len === 0) return;
+
+        if (libraryViewMode === 'list' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          return;
         }
+
+        let curIdx = focusId ? filteredItems.findIndex((it) => it.id === focusId) : -1;
+        if (curIdx === -1 && anchorId) {
+          curIdx = filteredItems.findIndex((it) => it.id === anchorId);
+        }
+        if (curIdx === -1 && selectedIds.size > 0) {
+          for (let i = len - 1; i >= 0; i -= 1) {
+            if (selectedIds.has(filteredItems[i].id)) {
+              curIdx = i;
+              break;
+            }
+          }
+        }
+
+        let nextIdx: number;
+        if (curIdx === -1) {
+          nextIdx = e.key === 'End' ? len - 1 : 0;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = len - 1;
+        } else if (libraryViewMode === 'grid') {
+          const gridEl = gridContainerRef.current;
+          const cols = gridEl
+            ? getComputedStyle(gridEl)
+                .gridTemplateColumns.trim()
+                .split(/\s+/)
+                .filter(Boolean).length || 1
+            : 1;
+
+          if (e.key === 'ArrowRight') {
+            nextIdx = Math.min(len - 1, curIdx + 1);
+          } else if (e.key === 'ArrowLeft') {
+            nextIdx = Math.max(0, curIdx - 1);
+          } else if (e.key === 'ArrowDown') {
+            nextIdx = Math.min(len - 1, curIdx + cols);
+          } else {
+            nextIdx = Math.max(0, curIdx - cols);
+          }
+        } else if (e.key === 'ArrowDown') {
+          nextIdx = Math.min(len - 1, curIdx + 1);
+        } else {
+          nextIdx = Math.max(0, curIdx - 1);
+        }
+
+        e.preventDefault();
+        const target = filteredItems[nextIdx];
+        if (!target) return;
+
+        if (e.shiftKey) {
+          let effectiveAnchorIdx = anchorId
+            ? filteredItems.findIndex((it) => it.id === anchorId)
+            : -1;
+          if (effectiveAnchorIdx === -1) {
+            effectiveAnchorIdx = curIdx !== -1 ? curIdx : nextIdx;
+            setAnchorId(filteredItems[effectiveAnchorIdx].id);
+          }
+          const start = Math.min(effectiveAnchorIdx, nextIdx);
+          const end = Math.max(effectiveAnchorIdx, nextIdx);
+          setSelectedIds(new Set(filteredItems.slice(start, end + 1).map((it) => it.id)));
+          setFocusId(target.id);
+        } else {
+          setSelectedIds(new Set([target.id]));
+          setAnchorId(target.id);
+          setFocusId(target.id);
+        }
+
+        const escapedId =
+          typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(target.id)
+            : target.id.replace(/"/g, '\\"');
+        const targetEl = scrollContainerRef.current?.querySelector<HTMLElement>(
+          `[data-library-item-id="${escapedId}"]`,
+        );
+        targetEl?.scrollIntoView({ block: 'nearest' });
+        targetEl?.focus({ preventScroll: true });
         return;
       }
 
@@ -499,8 +644,7 @@ export function LibraryPage(): React.JSX.Element {
       if (e.key === 'Escape') {
         if (selectedIds.size > 0) {
           e.preventDefault();
-          setSelectedIds(new Set());
-          setAnchorId(null);
+          handleClearSelection();
         }
         return;
       }
@@ -533,9 +677,14 @@ export function LibraryPage(): React.JSX.Element {
     hasModalOpen,
     newGroupDialogIds,
     renamingId,
+    libraryViewMode,
+    anchorId,
+    focusId,
     filteredItems,
     selectedIds,
     selectedItems,
+    handleSelectAll,
+    handleClearSelection,
     handleOpenInWorkspace,
     handleStartRename,
     handleDeleteItems,
@@ -550,12 +699,6 @@ export function LibraryPage(): React.JSX.Element {
       }
     },
     [setInspectorSize],
-  );
-
-  const selectedIdsArray = React.useMemo(() => Array.from(selectedIds), [selectedIds]);
-  const anySelectedHasGroup = React.useMemo(
-    () => selectedItems.some((it) => Boolean(it.groupId)),
-    [selectedItems],
   );
 
   const isEmptyLibrary = !libraryLoading && summaries.length === 0;
@@ -595,7 +738,7 @@ export function LibraryPage(): React.JSX.Element {
               onDropAnalysesOnGroup={handleMoveToGroup}
             />
 
-            {/* Right: Search, Sort, View Toggle, Inspector Toggle */}
+            {/* Right: Search, Sort, View Toggle */}
             <div className="flex shrink-0 items-center gap-1.5">
               {/* Search Input */}
               <div className="relative flex items-center">
@@ -618,7 +761,10 @@ export function LibraryPage(): React.JSX.Element {
                     }
                   }}
                   placeholder={t('library:searchPlaceholder')}
-                  className="h-[var(--control-sm)] w-40 rounded-md border border-line bg-surface-2 pl-8 pr-7 text-[12.5px] text-fg-1 placeholder:text-fg-3 transition-colors focus:border-accent/60 focus:outline-none sm:w-48 lg:w-56 select-text"
+                  className={cn(
+                    inputBaseClass,
+                    'h-[var(--control-sm)] w-40 pl-8 pr-7 sm:w-48 lg:w-56 select-text',
+                  )}
                 />
                 {query && (
                   <button
@@ -641,7 +787,7 @@ export function LibraryPage(): React.JSX.Element {
                   <button
                     type="button"
                     aria-label={t('library:sort.label')}
-                    className="inline-flex h-[var(--control-sm)] items-center gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 text-[12px] text-fg-2 transition-colors hover:border-line-strong hover:text-fg-1 cursor-pointer"
+                    className="inline-flex h-[var(--control-sm)] items-center gap-1.5 rounded-md bg-surface-2 px-2.5 text-[12px] text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
                     <ArrowUpDown className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
                     <span className="hidden sm:inline">{t(`library:sort.${sortBy}`)}</span>
@@ -663,7 +809,7 @@ export function LibraryPage(): React.JSX.Element {
               </DropdownMenu>
 
               {/* Grid / List Segmented Toggle */}
-              <div className="inline-flex h-[var(--control-sm)] items-center rounded-md border border-line bg-surface-2 p-0.5">
+              <div className="inline-flex h-[var(--control-sm)] items-center rounded-md bg-surface-2/80 p-0.5">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
@@ -704,252 +850,229 @@ export function LibraryPage(): React.JSX.Element {
                   <TooltipContent side="bottom">{t('library:view.list')}</TooltipContent>
                 </Tooltip>
               </div>
-
-              {/* Inspector Toggle */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t('library:view.toggleInspector')}
-                    aria-pressed={showLibraryPageInspector}
-                    onClick={toggleLibraryPageInspector}
-                    className={cn(
-                      'inline-flex h-[var(--control-sm)] w-[var(--control-sm)] items-center justify-center rounded-md border transition-colors cursor-pointer',
-                      showLibraryPageInspector
-                        ? 'border-accent/35 bg-accent-soft text-accent'
-                        : 'border-line bg-surface-2 text-fg-2 hover:border-line-strong hover:text-fg-1',
-                    )}
-                  >
-                    <PanelRight className="h-4 w-4" strokeWidth={1.75} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  {t('library:view.toggleInspector')}
-                </TooltipContent>
-              </Tooltip>
             </div>
           </header>
 
-          {/* Compact Batch Selection Bar (shown when 2+ videos are selected) */}
-          {selectedIds.size > 1 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft/30 px-4 py-1.5">
-              <div className="flex items-center gap-2">
-                <span className="rounded-sm bg-accent/18 px-2 py-0.5 font-mono text-[12px] font-semibold tabular-nums text-accent">
-                  {t('library:batch.selectedCount', { count: selectedIds.size })}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="default" size="xs">
-                      <FolderInput className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
-                      <span>{t('library:groups.moveToGroup')}</span>
-                      <ChevronDown className="h-3 w-3 text-fg-3" strokeWidth={1.75} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {groups.length === 0 ? (
-                      <DropdownMenuItem disabled>{t('library:groups.noGroups')}</DropdownMenuItem>
-                    ) : (
-                      groups.map((g) => (
-                        <DropdownMenuItem
-                          key={g.id}
-                          onSelect={() => void handleMoveToGroup(selectedIdsArray, g.id)}
-                        >
-                          {g.color && (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: g.color }}
-                            />
-                          )}
-                          <span className="truncate">{g.name}</span>
-                        </DropdownMenuItem>
-                      ))
-                    )}
-                    {anySelectedHasGroup && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onSelect={() => void handleMoveToGroup(selectedIdsArray, null)}
-                        >
-                          <FolderX className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
-                          <span>{t('library:groups.removeFromGroup')}</span>
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                <Button
-                  variant="default"
-                  size="xs"
-                  onClick={() => handleOpenNewGroupFromSelection(selectedIdsArray)}
-                >
-                  <FolderPlus className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
-                  <span>{t('library:groups.newGroupWithSelected')}</span>
-                </Button>
-
-                <Button
-                  variant="danger"
-                  size="xs"
-                  onClick={() => void handleDeleteItems(selectedIdsArray)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{t('library:batch.deleteSelected')}</span>
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => {
-                    setSelectedIds(new Set());
-                    setAnchorId(null);
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{t('library:batch.clearSelection')}</span>
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Scrollable Content Canvas with Marquee Selection */}
-          <div
-            ref={scrollContainerRef}
-            onMouseDown={onContainerMouseDown}
-            className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-          >
-            <div className="relative min-h-full">
-              {libraryLoading && summaries.length === 0 ? (
-                <div
-                  className="grid gap-3.5 p-4"
-                  style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(236px, 1fr))' }}
-                >
-                  {[0, 1, 2, 3, 4, 5].map((n) => (
+          {/* Scrollable Content Canvas with Marquee Selection & Blank-Area Context Menu */}
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <div
+                ref={scrollContainerRef}
+                onMouseDown={onContainerMouseDown}
+                className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+              >
+                <div className="relative min-h-full">
+                  {libraryLoading && summaries.length === 0 ? (
                     <div
-                      key={n}
-                      className="overflow-hidden rounded-lg border border-line bg-surface-2/40"
+                      className="grid gap-3.5 p-4"
+                      style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(236px, 1fr))' }}
                     >
-                      <div className="aspect-video w-full animate-pulse bg-surface-2" />
-                      <div className="space-y-2 p-3">
-                        <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-surface-2" />
-                        <div className="h-3 w-1/2 animate-pulse rounded-sm bg-surface-2/70" />
-                      </div>
+                      {[0, 1, 2, 3, 4, 5].map((n) => (
+                        <div
+                          key={n}
+                          className="overflow-hidden rounded-lg border border-line bg-surface-2/40"
+                        >
+                          <div className="aspect-video w-full animate-pulse bg-surface-2" />
+                          <div className="space-y-2 p-3">
+                            <div className="h-3.5 w-3/4 animate-pulse rounded-sm bg-surface-2" />
+                            <div className="h-3 w-1/2 animate-pulse rounded-sm bg-surface-2/70" />
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              ) : isEmptyLibrary ? (
-                <div className="flex min-h-[380px] flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                    <Film className="h-6 w-6" strokeWidth={1.75} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <h3 className="text-[15px] font-semibold text-fg-1">{t('library:empty')}</h3>
-                    <p className="max-w-sm text-[13px] text-fg-2">{t('library:emptyHint')}</p>
-                  </div>
-                  <Button variant="primary" size="md" onClick={() => openImport('upload')}>
-                    <FolderOpen className="h-4 w-4" strokeWidth={1.75} />
-                    <span>{t('library:importAction')}</span>
-                  </Button>
-                </div>
-              ) : isEmptyFilter ? (
-                <div className="flex min-h-[340px] flex-col items-center justify-center gap-3.5 px-6 py-16 text-center">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface-2 text-fg-3">
-                    <Search className="h-5 w-5" strokeWidth={1.75} />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-[14px] font-semibold text-fg-1">
-                      {query.trim()
-                        ? t('library:emptySearch')
-                        : t('library:groups.emptyGroup')}
-                    </h3>
-                    <p className="max-w-sm text-[12.5px] text-fg-3">
-                      {query.trim()
-                        ? t('library:emptySearchHint')
-                        : t('library:groups.emptyGroupHint')}
-                    </p>
-                  </div>
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => {
-                      setQuery('');
-                      setGroupFilter('all');
-                    }}
-                  >
-                    <span>{t('library:clearFilter')}</span>
-                  </Button>
-                </div>
-              ) : libraryViewMode === 'grid' ? (
-                <LibraryGrid
-                  items={filteredItems}
-                  groups={groups}
-                  selectedIds={selectedIds}
-                  activeWorkspaceId={activeWorkspaceId}
-                  newlyCompletedIds={newlyCompletedIds}
-                  renamingId={renamingId}
-                  renameDraft={renameDraft}
-                  onRenameDraftChange={setRenameDraft}
-                  onStartRename={handleStartRename}
-                  onCommitRename={handleCommitRename}
-                  onCancelRename={handleCancelRename}
-                  onItemClick={handleItemClick}
-                  onItemToggleCheck={handleItemToggleCheck}
-                  onItemDoubleClick={handleOpenInWorkspace}
-                  onItemContextMenuOpen={handleItemContextMenuOpen}
-                  onOpenInWorkspace={handleOpenInWorkspace}
-                  onMoveToGroup={(ids, gId) => void handleMoveToGroup(ids, gId)}
-                  onNewGroupFromSelection={handleOpenNewGroupFromSelection}
-                  onCopyTitle={(title) => void copyText(title)}
-                  onDeleteItems={(ids) => void handleDeleteItems(ids)}
-                  onDragStartItems={handleDragStartItems}
-                  onDragEndItems={handleDragEndItems}
-                />
-              ) : (
-                <LibraryList
-                  items={filteredItems}
-                  groups={groups}
-                  selectedIds={selectedIds}
-                  activeWorkspaceId={activeWorkspaceId}
-                  newlyCompletedIds={newlyCompletedIds}
-                  renamingId={renamingId}
-                  renameDraft={renameDraft}
-                  sortBy={sortBy}
-                  onSortChange={setSortBy}
-                  onRenameDraftChange={setRenameDraft}
-                  onStartRename={handleStartRename}
-                  onCommitRename={handleCommitRename}
-                  onCancelRename={handleCancelRename}
-                  onItemClick={handleItemClick}
-                  onItemToggleCheck={handleItemToggleCheck}
-                  onItemDoubleClick={handleOpenInWorkspace}
-                  onItemContextMenuOpen={handleItemContextMenuOpen}
-                  onOpenInWorkspace={handleOpenInWorkspace}
-                  onMoveToGroup={(ids, gId) => void handleMoveToGroup(ids, gId)}
-                  onNewGroupFromSelection={handleOpenNewGroupFromSelection}
-                  onCopyTitle={(title) => void copyText(title)}
-                  onDeleteItems={(ids) => void handleDeleteItems(ids)}
-                  onDragStartItems={handleDragStartItems}
-                  onDragEndItems={handleDragEndItems}
-                />
-              )}
+                  ) : isEmptyLibrary ? (
+                    <div className="flex min-h-[380px] flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                        <Film className="h-6 w-6" strokeWidth={1.75} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <h3 className="text-[15px] font-semibold text-fg-1">
+                          {t('library:empty')}
+                        </h3>
+                        <p className="max-w-sm text-[13px] text-fg-2">
+                          {t('library:emptyHint')}
+                        </p>
+                      </div>
+                      <Button variant="primary" size="md" onClick={() => openImport('upload')}>
+                        <FolderOpen className="h-4 w-4" strokeWidth={1.75} />
+                        <span>{t('library:importAction')}</span>
+                      </Button>
+                    </div>
+                  ) : isEmptyFilter ? (
+                    <div className="flex min-h-[340px] flex-col items-center justify-center gap-3.5 px-6 py-16 text-center">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-surface-2 text-fg-3">
+                        <Search className="h-5 w-5" strokeWidth={1.75} />
+                      </div>
+                      <div className="space-y-1">
+                        <h3 className="text-[14px] font-semibold text-fg-1">
+                          {query.trim()
+                            ? t('library:emptySearch')
+                            : t('library:groups.emptyGroup')}
+                        </h3>
+                        <p className="max-w-sm text-[12.5px] text-fg-3">
+                          {query.trim()
+                            ? t('library:emptySearchHint')
+                            : t('library:groups.emptyGroupHint')}
+                        </p>
+                      </div>
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={() => {
+                          setQuery('');
+                          setGroupFilter('all');
+                        }}
+                      >
+                        <span>{t('library:clearFilter')}</span>
+                      </Button>
+                    </div>
+                  ) : libraryViewMode === 'grid' ? (
+                    <LibraryGrid
+                      gridRef={gridContainerRef}
+                      items={filteredItems}
+                      groups={groups}
+                      selectedIds={selectedIds}
+                      activeWorkspaceId={activeWorkspaceId}
+                      newlyCompletedIds={newlyCompletedIds}
+                      renamingId={renamingId}
+                      renameDraft={renameDraft}
+                      onRenameDraftChange={setRenameDraft}
+                      onStartRename={handleStartRename}
+                      onCommitRename={handleCommitRename}
+                      onCancelRename={handleCancelRename}
+                      onItemClick={handleItemClick}
+                      onItemToggleCheck={handleItemToggleCheck}
+                      onItemDoubleClick={handleOpenInWorkspace}
+                      onItemContextMenuOpen={handleItemContextMenuOpen}
+                      onOpenInWorkspace={handleOpenInWorkspace}
+                      onMoveToGroup={(ids, gId) => void handleMoveToGroup(ids, gId)}
+                      onNewGroupFromSelection={handleOpenNewGroupFromSelection}
+                      onCopyTitle={(title) => void copyText(title)}
+                      onDeleteItems={(ids) => void handleDeleteItems(ids)}
+                      onDragStartItems={handleDragStartItems}
+                      onDragEndItems={handleDragEndItems}
+                    />
+                  ) : (
+                    <LibraryList
+                      items={filteredItems}
+                      groups={groups}
+                      selectedIds={selectedIds}
+                      activeWorkspaceId={activeWorkspaceId}
+                      newlyCompletedIds={newlyCompletedIds}
+                      renamingId={renamingId}
+                      renameDraft={renameDraft}
+                      sortBy={sortBy}
+                      onSortChange={setSortBy}
+                      onRenameDraftChange={setRenameDraft}
+                      onStartRename={handleStartRename}
+                      onCommitRename={handleCommitRename}
+                      onCancelRename={handleCancelRename}
+                      onItemClick={handleItemClick}
+                      onItemToggleCheck={handleItemToggleCheck}
+                      onItemDoubleClick={handleOpenInWorkspace}
+                      onItemContextMenuOpen={handleItemContextMenuOpen}
+                      onOpenInWorkspace={handleOpenInWorkspace}
+                      onMoveToGroup={(ids, gId) => void handleMoveToGroup(ids, gId)}
+                      onNewGroupFromSelection={handleOpenNewGroupFromSelection}
+                      onCopyTitle={(title) => void copyText(title)}
+                      onDeleteItems={(ids) => void handleDeleteItems(ids)}
+                      onDragStartItems={handleDragStartItems}
+                      onDragEndItems={handleDragEndItems}
+                    />
+                  )}
 
-              {/* Rubber-band Marquee Selection Box */}
-              {isMarqueeActive && marqueeRect && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute z-30 rounded-[2px] border border-accent bg-accent/12"
-                  style={{
-                    left: marqueeRect.left,
-                    top: marqueeRect.top,
-                    width: marqueeRect.width,
-                    height: marqueeRect.height,
-                  }}
-                />
-              )}
-            </div>
-          </div>
+                  {/* Rubber-band Marquee Selection Box */}
+                  {isMarqueeActive && marqueeRect && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute z-30 rounded-[2px] border border-accent bg-accent/12"
+                      style={{
+                        left: marqueeRect.left,
+                        top: marqueeRect.top,
+                        width: marqueeRect.width,
+                        height: marqueeRect.height,
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+            </ContextMenuTrigger>
+
+            {/* Blank-Area Context Menu */}
+            <ContextMenuContent>
+              <ContextMenuItem onSelect={() => openImport('upload')}>
+                <FolderOpen className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                <span>{t('menu:context.importVideo')}</span>
+                <ContextMenuShortcut>{formatShortcut('Mod+O')}</ContextMenuShortcut>
+              </ContextMenuItem>
+
+              <ContextMenuItem onSelect={() => handleOpenNewGroupFromSelection([])}>
+                <FolderPlus className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                <span>{t('library:context.newGroup')}</span>
+              </ContextMenuItem>
+
+              <ContextMenuSeparator />
+
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>
+                  <LayoutGrid className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                  <span>{t('library:context.viewMode')}</span>
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent>
+                  <ContextMenuRadioGroup
+                    value={libraryViewMode}
+                    onValueChange={(val) => setLibraryViewMode(val as 'grid' | 'list')}
+                  >
+                    <ContextMenuRadioItem value="grid">
+                      {t('library:view.grid')}
+                    </ContextMenuRadioItem>
+                    <ContextMenuRadioItem value="list">
+                      {t('library:view.list')}
+                    </ContextMenuRadioItem>
+                  </ContextMenuRadioGroup>
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+
+              <ContextMenuSub>
+                <ContextMenuSubTrigger>
+                  <ArrowUpDown className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                  <span>{t('menu:submenus.sortBy')}</span>
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent>
+                  <ContextMenuRadioGroup
+                    value={sortBy}
+                    onValueChange={(val) => setSortBy(val as LibrarySortMode)}
+                  >
+                    {SORT_OPTIONS.map((mode) => (
+                      <ContextMenuRadioItem key={mode} value={mode}>
+                        {t(`library:sort.${mode}`)}
+                      </ContextMenuRadioItem>
+                    ))}
+                  </ContextMenuRadioGroup>
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+
+              <ContextMenuSeparator />
+
+              <ContextMenuItem
+                disabled={filteredItems.length === 0}
+                onSelect={handleSelectAll}
+              >
+                <CheckSquare className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                <span>{t('library:context.selectAll')}</span>
+                <ContextMenuShortcut>{formatShortcut('Mod+A')}</ContextMenuShortcut>
+              </ContextMenuItem>
+
+              <ContextMenuCheckboxItem
+                checked={showLibraryPageInspector}
+                onCheckedChange={() => toggleLibraryPageInspector()}
+                icon={<PanelRight className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />}
+              >
+                <span>{t('library:context.showInspector')}</span>
+                <ContextMenuShortcut>{formatShortcut('Mod+Alt+B')}</ContextMenuShortcut>
+              </ContextMenuCheckboxItem>
+            </ContextMenuContent>
+          </ContextMenu>
         </Panel>
 
         {/* Right Resizable Library Inspector */}
@@ -974,6 +1097,7 @@ export function LibraryPage(): React.JSX.Element {
                 onMoveToGroup={handleMoveToGroup}
                 onNewGroupFromSelection={handleOpenNewGroupFromSelection}
                 onDeleteItems={handleDeleteItems}
+                onClearSelection={handleClearSelection}
                 onImport={() => openImport('upload')}
               />
             </Panel>
@@ -994,11 +1118,17 @@ export function LibraryPage(): React.JSX.Element {
       >
         <DialogContent className="max-w-[380px]">
           <DialogHeader>
-            <DialogTitle>{t('library:groups.newGroupWithSelected')}</DialogTitle>
+            <DialogTitle>
+              {(newGroupDialogIds?.length ?? 0) > 0
+                ? t('library:groups.newGroupWithSelected')
+                : t('library:groups.newGroup')}
+            </DialogTitle>
             <DialogDescription>
-              {t('library:groups.newGroupDialogDesc', {
-                count: newGroupDialogIds?.length ?? 0,
-              })}
+              {(newGroupDialogIds?.length ?? 0) > 0
+                ? t('library:groups.newGroupDialogDesc', {
+                    count: newGroupDialogIds?.length ?? 0,
+                  })
+                : t('library:groups.newGroupEmptyDesc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -1010,7 +1140,7 @@ export function LibraryPage(): React.JSX.Element {
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
                 placeholder={t('library:groups.placeholder')}
-                className="h-9 w-full rounded-md border border-line-strong bg-surface-2 px-3 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent focus:outline-none select-text"
+                className={cn(inputBaseClass, 'h-9 w-full px-3 text-[13px] select-text')}
               />
             </div>
 

@@ -16,53 +16,6 @@ interface ThemeSwatchPalette {
   playhead: string;
 }
 
-const TINTED_THEMES: ThemeSwatchPalette[] = [
-  {
-    id: 'paper',
-    app: '#E2E6EE',
-    stage: '#14161C',
-    surface1: '#FAFBFD',
-    surface2: '#EFF2F6',
-    surface3: '#E1E5EE',
-    line: 'rgb(15 23 42 / 0.12)',
-    accent: '#525CEB',
-    playhead: '#D98200',
-  },
-  {
-    id: 'mist',
-    app: '#CCD1DC',
-    stage: '#171920',
-    surface1: '#E4E7EE',
-    surface2: '#D8DCE6',
-    surface3: '#C9CEDB',
-    line: 'rgb(15 23 42 / 0.14)',
-    accent: '#4E58E8',
-    playhead: '#CF7A00',
-  },
-  {
-    id: 'graphite',
-    app: '#1B1D22',
-    stage: '#14161B',
-    surface1: '#272A31',
-    surface2: '#31353E',
-    surface3: '#3D424E',
-    line: 'rgb(255 255 255 / 0.11)',
-    accent: '#7A84FF',
-    playhead: '#FFB830',
-  },
-  {
-    id: 'obsidian',
-    app: '#07080B',
-    stage: '#0B0D12',
-    surface1: '#14161D',
-    surface2: '#1C1F28',
-    surface3: '#272B37',
-    line: 'rgb(255 255 255 / 0.10)',
-    accent: '#6E77FF',
-    playhead: '#FFB224',
-  },
-];
-
 const NEUTRAL_THEMES: ThemeSwatchPalette[] = [
   {
     id: 'paper-neutral',
@@ -110,6 +63,53 @@ const NEUTRAL_THEMES: ThemeSwatchPalette[] = [
   },
 ];
 
+const TINTED_THEMES: ThemeSwatchPalette[] = [
+  {
+    id: 'paper',
+    app: '#E2E6EE',
+    stage: '#14161C',
+    surface1: '#FAFBFD',
+    surface2: '#EFF2F6',
+    surface3: '#E1E5EE',
+    line: 'rgb(15 23 42 / 0.12)',
+    accent: '#525CEB',
+    playhead: '#D98200',
+  },
+  {
+    id: 'mist',
+    app: '#CCD1DC',
+    stage: '#171920',
+    surface1: '#E4E7EE',
+    surface2: '#D8DCE6',
+    surface3: '#C9CEDB',
+    line: 'rgb(15 23 42 / 0.14)',
+    accent: '#4E58E8',
+    playhead: '#CF7A00',
+  },
+  {
+    id: 'graphite',
+    app: '#1B1D22',
+    stage: '#14161B',
+    surface1: '#272A31',
+    surface2: '#31353E',
+    surface3: '#3D424E',
+    line: 'rgb(255 255 255 / 0.11)',
+    accent: '#7A84FF',
+    playhead: '#FFB830',
+  },
+  {
+    id: 'obsidian',
+    app: '#07080B',
+    stage: '#0B0D12',
+    surface1: '#14161D',
+    surface2: '#1C1F28',
+    surface3: '#272B37',
+    line: 'rgb(255 255 255 / 0.10)',
+    accent: '#6E77FF',
+    playhead: '#FFB224',
+  },
+];
+
 export interface ThemePickerProps {
   value: ThemePref;
   onChange: (theme: ThemePref) => void;
@@ -136,11 +136,11 @@ function ThemeSwatchCard({
       aria-checked={active}
       onClick={() => onSelect(palette.id)}
       className={cn(
-        'group flex flex-col rounded-lg border p-1.5 text-left transition-all duration-150 select-none cursor-pointer',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
+        'group flex flex-col rounded-lg border p-1.5 text-left transition-colors duration-150 select-none cursor-pointer',
+        'focus-visible:outline-none focus-visible:border-accent',
         active
-          ? 'border-accent bg-accent-soft/50 ring-2 ring-accent'
-          : 'border-line bg-surface-1/70 hover:border-line-strong hover:bg-surface-2/80',
+          ? 'border-accent bg-accent-soft/45'
+          : 'border-line bg-surface-1/60 hover:border-line-strong hover:bg-surface-2/75',
       )}
     >
       {/* Miniature App Window Preview */}
@@ -249,10 +249,10 @@ function ThemeSwatchCard({
           </div>
         </div>
 
-        {/* Active Corner Check Badge */}
+        {/* Active Corner Check Indicator */}
         {active && (
           <span
-            className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white shadow-sm"
+            className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white shadow-xs"
             aria-hidden="true"
           >
             <Check className="h-2.5 w-2.5" strokeWidth={2.75} />
@@ -288,18 +288,13 @@ export function ThemePicker({
       aria-label={t('settings:appearance.theme.title')}
       className={cn('space-y-4', className)}
     >
-      {/* Row 1: Tinted Studio */}
+      {/* Row 1: Neutral Gray */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-medium text-fg-2">
-            {t('settings:appearance.theme.tintedGroup')}
-          </span>
-          <span className="rounded bg-surface-3/70 px-1.5 py-0.5 text-[10px] font-medium text-fg-3">
-            {t('settings:appearance.theme.tintedBadge')}
-          </span>
+        <div className="px-0.5 text-[11.5px] font-medium text-fg-3">
+          {t('settings:appearance.theme.neutralGroup')}
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {TINTED_THEMES.map((palette) => (
+          {NEUTRAL_THEMES.map((palette) => (
             <ThemeSwatchCard
               key={palette.id}
               palette={palette}
@@ -311,18 +306,13 @@ export function ThemePicker({
         </div>
       </div>
 
-      {/* Row 2: Neutral Gray */}
+      {/* Row 2: Tinted Studio */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-medium text-fg-2">
-            {t('settings:appearance.theme.neutralGroup')}
-          </span>
-          <span className="rounded bg-surface-3/70 px-1.5 py-0.5 font-mono text-[10px] text-fg-3">
-            {t('settings:appearance.theme.neutralBadge')}
-          </span>
+        <div className="px-0.5 text-[11.5px] font-medium text-fg-3">
+          {t('settings:appearance.theme.tintedGroup')}
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {NEUTRAL_THEMES.map((palette) => (
+          {TINTED_THEMES.map((palette) => (
             <ThemeSwatchCard
               key={palette.id}
               palette={palette}

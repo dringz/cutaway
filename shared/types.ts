@@ -97,11 +97,27 @@ export interface AnalysisGroup {
   updatedAt: string;
 }
 
+export interface StorageDirInfo {
+  id: string;
+  path: string;
+  isDefault: boolean;
+  isPrimary: boolean;
+  exists: boolean;
+  analysisCount: number;
+  createdAt: string;
+}
+
+export interface StorageDirsResponse {
+  dirs: StorageDirInfo[];
+  dbPath: string;
+}
+
 export interface AnalysisSummary {
   id: string;
   title: string;
   groupId: string | null;
   sourceType: AnalysisSourceType;
+  storageDir?: string | null;
   durationSec: number;
   fps: number;
   width: number;
@@ -116,12 +132,20 @@ export interface AnalysisSummary {
   updatedAt: string;
 }
 
+export interface StructureSegment {
+  id: string;
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
 export type AnalysisDetail = AnalysisSummary & {
   videoPath: string;
   predictions: number[];
   config: CutDetectionConfig;
   manualEdits: ManualCutEdits;
   notes: Record<string, string>;
+  structure: StructureSegment[];
   audio: AudioEnvelope;
   barcode: ColorBarcodeBin[];
   sprite: SpriteManifest;
@@ -170,6 +194,7 @@ export interface AnalysisDoc {
   config: CutDetectionConfig;
   manualEdits: ManualCutEdits;
   notes: Record<string, string>;
+  structure: StructureSegment[];
 }
 
 export interface UpdateAnalysisPatch {
@@ -178,6 +203,7 @@ export interface UpdateAnalysisPatch {
   config?: Partial<CutDetectionConfig>;
   manualEdits?: ManualCutEdits;
   notes?: Record<string, string>;
+  structure?: StructureSegment[];
 }
 
 export interface ApiErrorResponse {

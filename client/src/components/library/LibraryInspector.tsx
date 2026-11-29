@@ -14,6 +14,7 @@ import {
   Pencil,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { AnalysisDetail, AnalysisGroup, AnalysisSummary } from '@shared/types';
 import { formatDuration } from '@shared/analytics';
@@ -26,6 +27,7 @@ import {
   formatRelativeDate,
 } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { inputBaseClass } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -46,6 +48,7 @@ export interface LibraryInspectorProps {
   onMoveToGroup: (ids: string[], groupId: string | null) => Promise<void>;
   onNewGroupFromSelection: (ids: string[]) => void;
   onDeleteItems: (ids: string[]) => Promise<void>;
+  onClearSelection: () => void;
   onImport: () => void;
 }
 
@@ -234,17 +237,26 @@ function SingleItemInspector({
                       setTitleDraft(item.title);
                     }
                   }}
-                  className="h-7 w-full rounded-sm border border-accent/70 bg-surface-2 px-2 text-[13.5px] font-semibold text-fg-1 focus:outline-none select-text"
+                  className={cn(
+                    inputBaseClass,
+                    'h-7 w-full rounded-sm px-2 text-[13.5px] font-semibold select-text',
+                  )}
                 />
               ) : (
                 <div className="group/title flex items-start justify-between gap-1.5">
-                  <h3
-                    title={item.title}
-                    onDoubleClick={() => setEditingTitle(true)}
-                    className="min-w-0 flex-1 break-words text-[14px] font-semibold leading-snug text-fg-1"
-                  >
-                    {item.title}
-                  </h3>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <h3
+                        onDoubleClick={() => setEditingTitle(true)}
+                        className="min-w-0 flex-1 break-words text-[14px] font-semibold leading-snug text-fg-1"
+                      >
+                        {item.title}
+                      </h3>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-[300px] break-words">
+                      {item.title}
+                    </TooltipContent>
+                  </Tooltip>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <button
@@ -268,7 +280,7 @@ function SingleItemInspector({
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className="inline-flex h-7 max-w-[180px] items-center gap-1.5 rounded-sm border border-line bg-surface-2 px-2 text-[12px] text-fg-1 transition-colors hover:border-line-strong hover:bg-surface-3 cursor-pointer"
+                      className="inline-flex h-7 max-w-[180px] items-center gap-1.5 rounded-sm bg-surface-2 px-2 text-[12px] text-fg-1 transition-colors hover:bg-surface-3 cursor-pointer"
                     >
                       {currentGroup?.color && (
                         <span
@@ -419,34 +431,55 @@ function SingleItemInspector({
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-fg-3">{t('library:inspector.addedDate')}</span>
-                <span title={formattedFullDate} className="text-fg-1">
-                  {formatRelativeDate(item.createdAt, i18n.language)}
-                </span>
+                {formattedFullDate ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="text-fg-1">
+                        {formatRelativeDate(item.createdAt, i18n.language)}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="left">{formattedFullDate}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <span className="text-fg-1">
+                    {formatRelativeDate(item.createdAt, i18n.language)}
+                  </span>
+                )}
               </div>
               {loadedDetail?.videoPath && (
                 <div className="space-y-1 border-t border-line pt-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-fg-3">{t('inspector:sourcePath')}</span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyPath()}
-                      aria-label={t('common:copy')}
-                      title={copiedPath ? t('common:copied') : t('common:copy')}
-                      className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                    >
-                      {copiedPath ? (
-                        <Check className="h-3.5 w-3.5 text-success" strokeWidth={1.75} />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      )}
-                    </button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyPath()}
+                          aria-label={t('common:copy')}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                        >
+                          {copiedPath ? (
+                            <Check className="h-3.5 w-3.5 text-success" strokeWidth={1.75} />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          )}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="left">
+                        {copiedPath ? t('common:copied') : t('common:copy')}
+                      </TooltipContent>
+                    </Tooltip>
                   </div>
-                  <div
-                    title={loadedDetail.videoPath}
-                    className="truncate font-mono text-[11px] text-fg-2 select-text"
-                  >
-                    {loadedDetail.videoPath}
-                  </div>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div className="truncate font-mono text-[11px] text-fg-2 select-text">
+                        {loadedDetail.videoPath}
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="max-w-[340px] break-all font-mono text-[11px]">
+                      {loadedDetail.videoPath}
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
               )}
             </div>
@@ -466,6 +499,7 @@ export function LibraryInspector({
   onMoveToGroup,
   onNewGroupFromSelection,
   onDeleteItems,
+  onClearSelection,
   onImport,
 }: LibraryInspectorProps): React.JSX.Element {
   const { t, i18n } = useTranslation(['library', 'common']);
@@ -638,6 +672,16 @@ export function LibraryInspector({
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('library:batch.deleteSelected')}</span>
                 </Button>
+
+                <Button
+                  variant="ghost"
+                  size="md"
+                  className="w-full justify-start"
+                  onClick={onClearSelection}
+                >
+                  <X className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
+                  <span>{t('library:batch.clearSelection')}</span>
+                </Button>
               </div>
             </section>
           </div>
@@ -700,10 +744,6 @@ export function LibraryInspector({
                 </div>
               </div>
             </div>
-
-            <p className="text-[12px] leading-relaxed text-fg-3">
-              {t('library:inspector.overviewHint')}
-            </p>
 
             <Button variant="default" size="md" className="w-full" onClick={onImport}>
               <FolderOpen className="h-4 w-4" strokeWidth={1.75} />

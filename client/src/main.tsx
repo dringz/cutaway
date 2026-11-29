@@ -7,26 +7,33 @@ import { syncElectronTitleBarOverlay } from '@/lib/desktop';
 import { installUnloadFlushHandlers } from '@/state/analysisStore';
 import {
   applyDensityToDom,
+  applyFontPrefs,
   applyPointerCursorToDom,
   applyThemeToDom,
+  applyZoomPref,
   usePrefsStore,
 } from '@/state/prefsStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { App } from '@/App';
 import '@/styles/globals.css';
 
-// Sync persisted language, density, theme & cursor pref to DOM/i18next before initial render
+// Sync persisted language, density, theme, fonts, zoom & cursor pref to DOM/i18next before initial render
 const initialPrefs = usePrefsStore.getState();
 applyLanguage(initialPrefs.language);
 applyDensityToDom(initialPrefs.density);
 applyThemeToDom(initialPrefs.theme);
 applyPointerCursorToDom(initialPrefs.pointerCursor);
+applyFontPrefs(initialPrefs.latinFont, initialPrefs.fallbackFont);
+applyZoomPref(initialPrefs.uiZoom);
 syncElectronTitleBarOverlay(initialPrefs.theme, initialPrefs.density);
 
-// Keep i18next, <html lang>, and Electron titleBarOverlay synced whenever preferences change
+// Keep i18next, <html lang>, fonts, zoom, and Electron titleBarOverlay synced whenever preferences change
 let prevLanguage = initialPrefs.language;
 let prevTheme = initialPrefs.theme;
 let prevDensity = initialPrefs.density;
+let prevLatinFont = initialPrefs.latinFont;
+let prevFallbackFont = initialPrefs.fallbackFont;
+let prevUiZoom = initialPrefs.uiZoom;
 usePrefsStore.subscribe((state) => {
   if (state.language !== prevLanguage) {
     prevLanguage = state.language;
@@ -36,6 +43,15 @@ usePrefsStore.subscribe((state) => {
     prevTheme = state.theme;
     prevDensity = state.density;
     syncElectronTitleBarOverlay(state.theme, state.density);
+  }
+  if (state.latinFont !== prevLatinFont || state.fallbackFont !== prevFallbackFont) {
+    prevLatinFont = state.latinFont;
+    prevFallbackFont = state.fallbackFont;
+    applyFontPrefs(state.latinFont, state.fallbackFont);
+  }
+  if (state.uiZoom !== prevUiZoom) {
+    prevUiZoom = state.uiZoom;
+    applyZoomPref(state.uiZoom);
   }
 });
 

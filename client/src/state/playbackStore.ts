@@ -59,6 +59,7 @@ export interface PlaybackStore {
   setMiniPlayerPos: (pos: MiniPlayerPosition | null) => void;
   setMiniPlayerDismissed: (dismissed: boolean) => void;
   flashPlayheadAt: (time: number) => void;
+  clearFlashTime: (seq?: number) => void;
   resetForAnalysis: () => void;
 }
 
@@ -228,6 +229,14 @@ export const usePlaybackStore = create<PlaybackStore>((set, get) => {
     flashPlayheadAt: (time) => {
       flashSeqCounter += 1;
       set({ flashTime: { time: Math.max(0, time), seq: flashSeqCounter } });
+    },
+
+    clearFlashTime: (seq) => {
+      set((state) => {
+        if (!state.flashTime) return state;
+        if (seq !== undefined && state.flashTime.seq !== seq) return state;
+        return { flashTime: null };
+      });
     },
 
     resetForAnalysis: () => {

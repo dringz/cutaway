@@ -43,6 +43,8 @@ export function TopBar(): React.JSX.Element {
   const toggleLibrary = usePrefsStore((s) => s.toggleLibrary);
   const showInspector = usePrefsStore((s) => s.showInspector);
   const toggleInspector = usePrefsStore((s) => s.toggleInspector);
+  const showLibraryPageInspector = usePrefsStore((s) => s.showLibraryPageInspector);
+  const toggleLibraryPageInspector = usePrefsStore((s) => s.toggleLibraryPageInspector);
 
   const activePage = useUIStore((s) => s.activePage);
   const openImport = useUIStore((s) => s.openImport);
@@ -110,16 +112,21 @@ export function TopBar(): React.JSX.Element {
         platform === 'win32' && 'pr-[140px]',
       )}
     >
-      {/* Left: Brand mark + App Menubar */}
+      {/* Left: Brand mark + App Menubar (hidden on macOS where native system menu bar is used) */}
       <div className="flex min-w-0 shrink-0 items-center gap-1.5 app-no-drag">
-        <div
-          className="flex items-center justify-center pl-1 pr-1"
-          title={t('common:appName')}
-        >
-          <CutawayLogo className="h-[18px] w-[18px] shrink-0 text-fg-1" />
-        </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div
+              className="flex items-center justify-center pl-1 pr-1"
+              aria-label={t('common:appName')}
+            >
+              <CutawayLogo className="h-[18px] w-[18px] shrink-0 text-fg-1" />
+            </div>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{t('common:appName')}</TooltipContent>
+        </Tooltip>
 
-        <AppMenubar />
+        {platform !== 'darwin' && <AppMenubar />}
       </div>
 
       {/* Center: Contextual page title or active document title + save dot + conditional env status */}
@@ -143,7 +150,7 @@ export function TopBar(): React.JSX.Element {
                     }
                   }}
                   aria-label={t('menu:commands.rename')}
-                  className="h-[var(--control-sm)] w-60 max-w-full rounded-sm border border-accent bg-surface-1 px-2 text-[13px] font-medium text-fg-1 outline-none select-text"
+                  className="h-[var(--control-sm)] w-60 max-w-full rounded-sm border border-accent bg-surface-1 px-2 text-[13px] font-medium text-fg-1 focus:border-accent focus:outline-none focus:ring-0 select-text"
                 />
               ) : (
                 <Tooltip>
@@ -347,13 +354,14 @@ export function TopBar(): React.JSX.Element {
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     onClick={toggleLibrary}
                     aria-label={t('menu:commands.toggleLibrary')}
                     aria-pressed={showLibrary}
                     className={cn(
-                      'hover:bg-chrome-hover',
-                      showLibrary && 'bg-chrome-active text-fg-1 hover:bg-chrome-active',
+                      showLibrary
+                        ? 'bg-surface-2 text-fg-1 hover:bg-surface-3'
+                        : 'text-fg-2 hover:bg-chrome-hover hover:text-fg-1',
                     )}
                   >
                     <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
@@ -371,14 +379,15 @@ export function TopBar(): React.JSX.Element {
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     onClick={toggleInspector}
                     disabled={!analysis}
                     aria-label={t('menu:commands.toggleInspector')}
                     aria-pressed={showInspector && Boolean(analysis)}
                     className={cn(
-                      'hover:bg-chrome-hover',
-                      showInspector && analysis && 'bg-chrome-active text-fg-1 hover:bg-chrome-active',
+                      showInspector && analysis
+                        ? 'bg-surface-2 text-fg-1 hover:bg-surface-3'
+                        : 'text-fg-2 hover:bg-chrome-hover hover:text-fg-1',
                     )}
                   >
                     <PanelRight className="h-4 w-4" strokeWidth={1.75} />
@@ -396,14 +405,41 @@ export function TopBar(): React.JSX.Element {
         )}
 
         {activePage === 'library' && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => openImport('upload')}
-          >
-            <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span className="hidden sm:inline">{t('import:title')}</span>
-          </Button>
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => openImport('upload')}
+            >
+              <Plus className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span className="hidden sm:inline">{t('import:title')}</span>
+            </Button>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={toggleLibraryPageInspector}
+                  aria-label={t('menu:commands.toggleInspector')}
+                  aria-pressed={showLibraryPageInspector}
+                  className={cn(
+                    showLibraryPageInspector
+                      ? 'bg-surface-2 text-fg-1 hover:bg-surface-3'
+                      : 'text-fg-2 hover:bg-chrome-hover hover:text-fg-1',
+                  )}
+                >
+                  <PanelRight className="h-4 w-4" strokeWidth={1.75} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <span>{t('menu:commands.toggleInspector')}</span>
+                <span className="ml-2 font-mono text-[11px] text-fg-3">
+                  {formatShortcut('Mod+Alt+B')}
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          </>
         )}
       </div>
     </header>

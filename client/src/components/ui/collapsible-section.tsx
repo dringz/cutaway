@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as CollapsiblePrimitive from '@radix-ui/react-collapsible';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export const Collapsible = CollapsiblePrimitive.Root;
 export const CollapsibleTrigger = CollapsiblePrimitive.CollapsibleTrigger;
@@ -52,13 +53,20 @@ export function CollapsibleSection({
             strokeWidth={1.75}
           />
           <span className="truncate">{title}</span>
-          {indicator && (
-            <span
-              title={indicatorLabel}
-              aria-label={indicatorLabel}
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-            />
-          )}
+          {indicator &&
+            (indicatorLabel ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    aria-label={indicatorLabel}
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                  />
+                </TooltipTrigger>
+                <TooltipContent side="top">{indicatorLabel}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+            ))}
         </CollapsiblePrimitive.CollapsibleTrigger>
         {trailing && <div className="flex shrink-0 items-center gap-1">{trailing}</div>}
       </div>

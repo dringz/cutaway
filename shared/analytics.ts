@@ -5,6 +5,7 @@ import type {
   ShotDurationBucket,
   ShotMetrics,
   ShotSegment,
+  StructureSegment,
 } from './types.js';
 
 export const DEFAULT_CUT_CONFIG: CutDetectionConfig = {
@@ -398,4 +399,92 @@ export function formatTimecode(seconds: number, fps = 30): string {
 export function formatDuration(seconds: number): string {
   const safeSec = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   return `${safeSec.toFixed(2)}s`;
+}
+
+export const MIN_STRUCTURE_SEGMENT_SEC = 0.05;
+
+function roundSec(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * Normalizes single-track structure segments so they are sorted chronologically,
+ * clamped to `[0, durationSec]`, and strictly non-overlapping.
+ */
+export function normalizeStructureSegments(
+  segments: readonly StructureSegment[],
+  durationSec: number,
+): StructureSegment[] {
+  const maxDur = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
+  if (!Array.isArray(segments) || segments.length === 0 || maxDur <= 0) {
+    return [];
+  }
+
+  const sanitized: StructureSegment[] = [];
+  const seenIds = new Set<string>();
+
+  for (const raw of segments) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = typeof raw.id === 'string' && raw.id.trim().length > 0 ? raw.id.trim() : '';
+    if (!id || seenIds.has(id)) continue;
+    const rawStart = Number(raw.startSec);
+    const rawEnd = Number(raw.endSec);
+    if (!Number.isFinite(rawStart) || !Number.isFinite(rawEnd)) continue;
+
+    const startSec = roundSec(Math.max(0, Math.min(maxDur, rawStart)));
+    const endSec = roundSec(Math.max(0, Math.min(maxDur, rawEnd)));
+    if (endSec - startSec < MIN_STRUCTURE_SEGMENT_SEC) continue;
+
+    seenIds.add(id);
+    sanitized.push({
+      id,
+      startSec,
+      endSec,
+      text: typeof raw.text === 'string' ? raw.text : '',
+    });
+  }
+
+  sanitized.sort((a, b) => a.startSec - b.startSec || a.endSec - b.endSec);
+
+  const nonOverlapping: StructureSegment[] = [];
+  let cursor = 0;
+  for (const seg of sanitized) {
+    const startSec = roundSec(Math.max(cursor, seg.startSec));
+    const endSec = roundSec(Math.min(maxDur, seg.endSec));
+    if (endSec - startSec < MIN_STRUCTURE_SEGMENT_SEC) {
+      continue;
+    }
+    nonOverlapping.push({
+      ...seg,
+      startSec,
+      endSec,
+    });
+    cursor = endSec;
+  }
+
+  return nonOverlapping;
+}
+
+/**
+ * Binary-searches sorted non-overlapping structure segments for the segment active at `timeSec`.
+ */
+export function findStructureAtTime(
+  segments: readonly StructureSegment[],
+  timeSec: number,
+): StructureSegment | null {
+  if (segments.length === 0 || !Number.isFinite(timeSec)) return null;
+  let lo = 0;
+  let hi = segments.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const seg = segments[mid];
+    if (timeSec < seg.startSec - 1e-4) {
+      hi = mid - 1;
+    } else if (timeSec >= seg.endSec - 1e-4) {
+      lo = mid + 1;
+    } else {
+      return seg;
+    }
+  }
+  return null;
 }

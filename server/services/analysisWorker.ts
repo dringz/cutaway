@@ -11,6 +11,7 @@ export interface AnalysisWorkerData {
   title: string;
   analysisId: string;
   jobId: string;
+  storageDir?: string;
 }
 
 export type AnalysisWorkerControlMessage = {
@@ -44,6 +45,7 @@ async function runWorker(): Promise<void> {
       title: data.title,
       analysisId: data.analysisId,
       jobId: data.jobId,
+      storageDir: data.storageDir,
       signal: controller.signal,
       managedByQueue: true,
       onEvent: (event) => {

@@ -17,7 +17,7 @@ import type {
   AnalysisSourceType,
   ColorBarcodeBin,
 } from '../../shared/types.js';
-import { getAnalysisDir, insertAnalysis } from '../db.js';
+import { getAnalysisDirInRoot, getPrimaryStorageDir, insertAnalysis } from '../db.js';
 import {
   createAbortError,
   extractAudioEnvelope,
@@ -45,6 +45,16 @@ export type { JobEventListener } from './jobQueue.js';
 
 const STREAM_THROTTLE_MS = 250; // <= 4Hz
 const MAX_EVENT_BYTES = 4000; // Strictly < 4KB
+
+/**
+ * Tracks storage root directories for active (in-flight) analyses before their DB row is inserted,
+ * so `GET /api/analyses/:id/cover` can resolve preview covers across non-default storage roots.
+ */
+const inFlightAnalysisDirs = new Map<string, string>();
+
+export function getInFlightAnalysisDir(analysisId: string): string | undefined {
+  return inFlightAnalysisDirs.get(analysisId);
+}
 
 function downsampleBarcode(bins: ColorBarcodeBin[], targetCount: number): ColorBarcodeBin[] {
   if (bins.length <= targetCount || targetCount <= 0) return bins;
@@ -179,6 +189,7 @@ export interface AnalyzeVideoOptions {
   title?: string;
   analysisId?: string;
   jobId?: string;
+  storageDir?: string;
   signal?: AbortSignal;
   onEvent?: JobEventListener;
   managedByQueue?: boolean;
@@ -282,10 +293,18 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
     options.onEvent?.(fittedEvent);
   };
 
-  const analysisDir = getAnalysisDir(analysisId);
+  const storageDir = options.storageDir
+    ? path.resolve(options.storageDir)
+    : getPrimaryStorageDir().path;
+  const analysisDir = getAnalysisDirInRoot(storageDir, analysisId);
   const spritePath = path.join(analysisDir, 'sprite.webp');
   const coverPath = path.join(analysisDir, 'cover.webp');
   let savedToDb = false;
+
+  const registeredInFlightLocally = !inFlightAnalysisDirs.has(analysisId);
+  if (registeredInFlightLocally) {
+    inFlightAnalysisDirs.set(analysisId, storageDir);
+  }
 
   try {
     if (signal?.aborted) {
@@ -459,6 +478,7 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
       title,
       groupId: null,
       sourceType: options.sourceType,
+      storageDir,
       videoPath: resolvedPath,
       durationSec: Math.round(effectiveDurationSec * 1000) / 1000,
       fps: Math.round(effectiveFps * 1000) / 1000,
@@ -476,6 +496,7 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
       config,
       manualEdits,
       notes: {},
+      structure: [],
       audio,
       barcode,
       sprite,
@@ -515,6 +536,10 @@ export async function analyzeVideo(options: AnalyzeVideoOptions): Promise<Analys
       force: true,
     });
     throw err;
+  } finally {
+    if (registeredInFlightLocally) {
+      inFlightAnalysisDirs.delete(analysisId);
+    }
   }
 }
 
@@ -541,6 +566,7 @@ async function runAnalysisInWorker(options: AnalyzeVideoOptions): Promise<Analys
     title: options.title ?? '',
     analysisId: options.analysisId ?? crypto.randomUUID(),
     jobId: options.jobId ?? crypto.randomUUID(),
+    storageDir: options.storageDir,
   };
 
   let worker: Worker;
@@ -659,6 +685,7 @@ export function startAnalysisJob(options: {
   sourceType: AnalysisSourceType;
   title?: string;
   analysisId?: string;
+  storageDir?: string;
 }): string {
   const analysisId = options.analysisId ?? crypto.randomUUID();
   const resolvedPath = path.resolve(options.filePath);
@@ -666,29 +693,40 @@ export function startAnalysisJob(options: {
     options.title?.trim() ||
     path.basename(resolvedPath, path.extname(resolvedPath)) ||
     'Untitled Trailer';
-  const analysisDir = getAnalysisDir(analysisId);
+  const storageDir = options.storageDir
+    ? path.resolve(options.storageDir)
+    : getPrimaryStorageDir().path;
+  const analysisDir = getAnalysisDirInRoot(storageDir, analysisId);
+
+  inFlightAnalysisDirs.set(analysisId, storageDir);
 
   return jobQueue.enqueue({
     analysisId,
     title,
     sourceType: options.sourceType,
     cleanup: async () => {
+      inFlightAnalysisDirs.delete(analysisId);
       await fsp.rm(analysisDir, { recursive: true, force: true }).catch(() => undefined);
     },
     run: async (ctx) => {
-      await runAnalysisInWorker({
-        filePath: resolvedPath,
-        sourceType: options.sourceType,
-        title,
-        analysisId,
-        jobId: ctx.jobId,
-        signal: ctx.signal,
-        managedByQueue: true,
-        onEvent: (event) => {
-          const { jobId: _jobId, createdAt: _c, updatedAt: _u, ...rest } = event;
-          ctx.emit(rest);
-        },
-      });
+      try {
+        await runAnalysisInWorker({
+          filePath: resolvedPath,
+          sourceType: options.sourceType,
+          title,
+          analysisId,
+          jobId: ctx.jobId,
+          storageDir,
+          signal: ctx.signal,
+          managedByQueue: true,
+          onEvent: (event) => {
+            const { jobId: _jobId, createdAt: _c, updatedAt: _u, ...rest } = event;
+            ctx.emit(rest);
+          },
+        });
+      } finally {
+        inFlightAnalysisDirs.delete(analysisId);
+      }
     },
   });
 }

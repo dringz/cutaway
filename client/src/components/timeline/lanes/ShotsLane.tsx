@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, X } from 'lucide-react';
 import type {
   ColorBarcodeBin,
   ShotDurationBucket,
@@ -8,6 +8,7 @@ import type {
   SpriteManifest,
 } from '@shared/types';
 import { formatDuration, formatTimecode } from '@shared/analytics';
+import { isMac } from '@/commands/formatShortcut';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -15,6 +16,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { usePlaybackStore } from '@/state/playbackStore';
 import { getShotSampleTimestamps, getSpriteFrameStyle } from '@/lib/sprite';
 
@@ -299,30 +301,54 @@ export const ShotsLane = React.memo(function ShotsLane({
             );
           })}
 
-          {/* Virtualized cut seam delete handles (appear ONLY on seam hover) */}
+          {/* Virtualized cut seams: plain click is safe; Alt/Option+Click, top notch chip, or right-click removes cut */}
           {visibleShots.map((shot) => {
             if (shot.index <= 1) return null;
             const seamX = (shot.startSec / safeDuration) * trackWidth;
+            const cutTimecode = formatTimecode(shot.startSec, safeFps);
+            const altModLabel = isMac() ? 'Option' : 'Alt';
             return (
-              <button
+              <div
                 key={`seam-${shot.startFrame}`}
-                type="button"
                 data-seam-frame={shot.startFrame}
                 data-seam-sec={shot.startSec}
-                title={`${t('timeline:removeCut')} · ${formatTimecode(shot.startSec, safeFps)}`}
-                aria-label={t('timeline:removeCut')}
                 onClick={(e) => {
-                  e.stopPropagation();
-                  onRemoveCutAtFrame(shot.startFrame);
+                  if (e.altKey) {
+                    e.stopPropagation();
+                    onRemoveCutAtFrame(shot.startFrame);
+                  }
                 }}
-                className="group/seam absolute top-0 bottom-0 z-20 flex w-2.5 -translate-x-1/2 cursor-pointer items-center justify-center"
+                className="group/seam absolute top-0 bottom-0 z-20 flex w-3 -translate-x-1/2 items-start justify-center"
                 style={{ left: seamX }}
               >
-                <span className="h-full w-px bg-transparent transition-colors group-hover/seam:w-[2px] group-hover/seam:bg-cut" />
-                <span className="absolute top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-cut text-[11px] font-semibold leading-none text-white shadow group-hover/seam:flex">
-                  ×
-                </span>
-              </button>
+                {/* High-contrast 2px solid cut indicator line visible over any bright or dark frame */}
+                <span className="pointer-events-none h-full w-[2px] bg-cut opacity-0 shadow-[0_0_0_1px_rgba(0,0,0,0.45)] transition-opacity duration-100 group-hover/seam:opacity-100" />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`${t('timeline:removeCut')} · ${cutTimecode}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveCutAtFrame(shot.startFrame);
+                      }}
+                      className="pointer-events-none absolute top-0.5 flex h-[18px] w-[18px] cursor-pointer items-center justify-center rounded-[4px] bg-[#18181b]/92 text-white/90 opacity-0 shadow-[0_1px_4px_rgba(0,0,0,0.5)] transition-[opacity,background-color,color] duration-100 hover:bg-cut hover:text-white focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 group-hover/seam:pointer-events-auto group-hover/seam:opacity-100"
+                    >
+                      <X className="h-3 w-3" strokeWidth={2.4} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={6}>
+                    <div className="flex flex-col gap-0.5">
+                      <span>
+                        {t('timeline:removeCut')} · {cutTimecode}
+                      </span>
+                      <span className="text-[11px] text-fg-3">
+                        {t('timeline:removeCutAltHint', { mod: altModLabel })}
+                      </span>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             );
           })}
         </div>

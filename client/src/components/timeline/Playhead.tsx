@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ShotSegment } from '@shared/types';
 import { usePlaybackStore } from '@/state/playbackStore';
 import { findShotAtTimeBinary } from './useTimelineGeometry';
@@ -25,23 +25,29 @@ export const Playhead = React.memo(function Playhead({
   const currentTime = usePlaybackStore((s) => s.currentTime);
   const flashTime = usePlaybackStore((s) => s.flashTime);
 
-  const [activeFlash, setActiveFlash] = useState<{ x: number; seq: number } | null>(null);
+  const lastPlayedSeqRef = useRef<number | null>(null);
+  const [activeFlash, setActiveFlash] = useState<{ time: number; seq: number } | null>(null);
 
   useEffect(() => {
-    if (!flashTime) return;
-    const x =
-      (Math.max(0, Math.min(safeDuration, flashTime.time)) / safeDuration) * trackWidth;
-    setActiveFlash({ x, seq: flashTime.seq });
+    if (!flashTime || flashTime.seq === lastPlayedSeqRef.current) return;
+    lastPlayedSeqRef.current = flashTime.seq;
+    const seq = flashTime.seq;
+    setActiveFlash({ time: flashTime.time, seq });
 
     const timer = window.setTimeout(() => {
-      setActiveFlash((prev) => (prev && prev.seq === flashTime.seq ? null : prev));
+      setActiveFlash((prev) => (prev && prev.seq === seq ? null : prev));
+      usePlaybackStore.getState().clearFlashTime(seq);
     }, 680);
 
     return () => window.clearTimeout(timer);
-  }, [flashTime, safeDuration, trackWidth]);
+  }, [flashTime]);
 
   const playheadX =
     (Math.max(0, Math.min(safeDuration, currentTime)) / safeDuration) * trackWidth;
+
+  const activeFlashX = activeFlash
+    ? (Math.max(0, Math.min(safeDuration, activeFlash.time)) / safeDuration) * trackWidth
+    : null;
 
   const activeShotBand = useMemo(() => {
     const shot = findShotAtTimeBinary(shots, currentTime);
@@ -66,12 +72,12 @@ export const Playhead = React.memo(function Playhead({
       )}
 
       {/* Brief pulse highlight when Undo/Redo jumps playhead to an edited cut */}
-      {activeFlash && (
+      {activeFlash && activeFlashX !== null && (
         <div
           key={activeFlash.seq}
           className="absolute top-0 bottom-0 z-[25] w-5 -translate-x-1/2 bg-playhead/30 animate-ping"
           style={{
-            left: activeFlash.x,
+            left: activeFlashX,
             animationDuration: '650ms',
             animationIterationCount: 1,
           }}

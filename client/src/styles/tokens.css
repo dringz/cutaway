@@ -51,10 +51,23 @@
   --radius-lg: 12px;
 
   /* Typography */
-  --font-sans: "Geist Variable", "PingFang SC", "HarmonyOS Sans SC", "MiSans",
-    "Microsoft YaHei UI", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-mono: "Geist Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono",
-    SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--font-latin-sans), var(--font-cjk-fallback, var(--font-cjk-default)),
+    system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-latin-mono), "JetBrains Mono", ui-monospace, "SF Mono",
+    SFMono-Regular, Menlo, Consolas, var(--font-cjk-fallback, var(--font-cjk-default)),
+    monospace;
+}
+
+/* ============================================================================
+ * Customizable Font Stack Defaults (overridable via documentElement.style)
+ * ============================================================================ */
+
+:root {
+  --font-cjk-default: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI",
+    "Microsoft YaHei", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC",
+    "Noto Sans SC", system-ui, sans-serif;
+  --font-latin-sans: "Geist Variable";
+  --font-latin-mono: "Geist Mono Variable";
 }
 
 /* ============================================================================

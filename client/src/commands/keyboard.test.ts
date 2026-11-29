@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { AnalysisDetail } from '@shared/types';
+import { COMMANDS } from './definitions';
 import { formatShortcut, parseShortcut } from './formatShortcut';
 import {
   findMatchingCommand,
+  handleCaptureKeyDown,
   handleGlobalKeyDown,
   isEditableTarget,
   matchesShortcut,
@@ -19,6 +22,7 @@ function makeEvent(overrides: Partial<KeyboardEventLike>): KeyboardEventLike {
     target: null,
     defaultPrevented: false,
     preventDefault: vi.fn(),
+    stopPropagation: vi.fn(),
     ...overrides,
   };
 }
@@ -236,5 +240,129 @@ describe('keyboard matching and editable target suppression', () => {
     expect(matchesShortcut(makeEvent({ key: '2', metaKey: true }), 'Mod+2', true)).toBe(true);
     expect(matchesShortcut(makeEvent({ key: ',', ctrlKey: true }), 'Mod+,', false)).toBe(true);
     expect(matchesShortcut(makeEvent({ key: ',', metaKey: true }), 'Mod+,', true)).toBe(true);
+  });
+
+  it('intercepts plain Space in capture phase on focused toolbar buttons to toggle playback', () => {
+    const playRun = vi.fn();
+    const fakeAnalysis = { id: 'a1' } as unknown as AnalysisDetail;
+    const commands: Command[] = [
+      {
+        id: 'playback.toggle',
+        category: 'playback',
+        titleKey: 'menu:commands.playbackToggle',
+        shortcut: 'Space',
+        when: (c) => c.activePage === 'workspace' && c.analysis !== null,
+        run: playRun,
+      },
+    ];
+    const buttonTarget = { tagName: 'BUTTON' } as unknown as EventTarget;
+    const workspaceCtx = makeCtx({ activePage: 'workspace', analysis: fakeAnalysis });
+
+    // Focused toolbar button with no popup open -> capture guard intercepts & plays
+    const spaceOnButton = makeEvent({ key: ' ', code: 'Space', target: buttonTarget });
+    expect(
+      handleCaptureKeyDown(spaceOnButton, {
+        commands,
+        ctx: workspaceCtx,
+        hasOpenPopup: false,
+      }),
+    ).toBe(true);
+    expect(playRun).toHaveBeenCalledTimes(1);
+    expect(spaceOnButton.preventDefault).toHaveBeenCalledTimes(1);
+    expect(spaceOnButton.stopPropagation).toHaveBeenCalledTimes(1);
+
+    // When a dropdown menu / dialog popup is open -> do NOT intercept
+    const spaceWithMenu = makeEvent({ key: ' ', code: 'Space', target: buttonTarget });
+    expect(
+      handleCaptureKeyDown(spaceWithMenu, {
+        commands,
+        ctx: workspaceCtx,
+        hasOpenPopup: true,
+      }),
+    ).toBe(false);
+    expect(playRun).toHaveBeenCalledTimes(1);
+
+    // Inside an input -> do NOT intercept
+    const spaceInInput = makeEvent({
+      key: ' ',
+      code: 'Space',
+      target: { tagName: 'INPUT' } as unknown as EventTarget,
+    });
+    expect(
+      handleCaptureKeyDown(spaceInInput, {
+        commands,
+        ctx: workspaceCtx,
+        hasOpenPopup: false,
+      }),
+    ).toBe(false);
+    expect(playRun).toHaveBeenCalledTimes(1);
+
+    // On library page -> playback.toggle predicate is false -> do NOT intercept
+    const spaceOnLibrary = makeEvent({ key: ' ', code: 'Space', target: buttonTarget });
+    expect(
+      handleCaptureKeyDown(spaceOnLibrary, {
+        commands,
+        ctx: makeCtx({ activePage: 'library', analysis: fakeAnalysis }),
+        hasOpenPopup: false,
+      }),
+    ).toBe(false);
+    expect(playRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches UI zoom shortcuts globally (including in inputs) and inspector toggle on workspace & library', () => {
+    const inputTarget = { tagName: 'INPUT' } as unknown as EventTarget;
+    const workspaceCtx = makeCtx({ activePage: 'workspace' });
+    const libraryCtx = makeCtx({ activePage: 'library' });
+    const settingsCtx = makeCtx({ activePage: 'settings' });
+
+    // UI Zoom In: Mod+= and Mod++ (shifted +) work even inside inputs
+    expect(
+      findMatchingCommand(
+        makeEvent({ key: '=', ctrlKey: true, target: inputTarget }),
+        COMMANDS,
+        workspaceCtx,
+        { mac: false },
+      )?.id,
+    ).toBe('view.uiZoomIn');
+    expect(
+      findMatchingCommand(
+        makeEvent({ key: '+', shiftKey: true, metaKey: true, target: inputTarget }),
+        COMMANDS,
+        libraryCtx,
+        { mac: true },
+      )?.id,
+    ).toBe('view.uiZoomIn');
+
+    // UI Zoom Out: Mod+-
+    expect(
+      findMatchingCommand(
+        makeEvent({ key: '-', ctrlKey: true, target: inputTarget }),
+        COMMANDS,
+        settingsCtx,
+        { mac: false },
+      )?.id,
+    ).toBe('view.uiZoomOut');
+
+    // UI Zoom Reset: Mod+0
+    expect(
+      findMatchingCommand(
+        makeEvent({ key: '0', metaKey: true, target: inputTarget }),
+        COMMANDS,
+        workspaceCtx,
+        { mac: true },
+      )?.id,
+    ).toBe('view.uiZoomReset');
+
+    // Toggle Inspector (Mod+Alt+B) works on BOTH workspace and library, not on settings
+    const inspectorEvent = makeEvent({ key: 'b', ctrlKey: true, altKey: true });
+    expect(findMatchingCommand(inspectorEvent, COMMANDS, workspaceCtx, { mac: false })?.id).toBe(
+      'view.toggleInspector',
+    );
+    expect(findMatchingCommand(inspectorEvent, COMMANDS, libraryCtx, { mac: false })?.id).toBe(
+      'view.toggleInspector',
+    );
+    expect(
+      findMatchingCommand(inspectorEvent, COMMANDS, settingsCtx, { mac: false }),
+    ).toBeNull();
   });
 });

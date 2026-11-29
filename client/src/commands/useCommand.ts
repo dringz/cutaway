@@ -42,6 +42,7 @@ export function useCommandContext(): CommandContext {
   const shortcutsOpen = useUIStore((s) => s.shortcutsOpen);
   const aboutOpen = useUIStore((s) => s.aboutOpen);
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
+  const onboardingOpen = useUIStore((s) => s.onboardingOpen);
 
   return useMemo<CommandContext>(() => {
     const historyApi = useHistoryStore.getState();
@@ -68,7 +69,8 @@ export function useCommandContext(): CommandContext {
       canRedo: historyApi.canRedo(activeId),
       undoMeta: historyApi.peekUndo(activeId),
       redoMeta: historyApi.peekRedo(activeId),
-      hasModalOpen: importOpen || shortcutsOpen || aboutOpen || commandPaletteOpen,
+      hasModalOpen:
+        importOpen || shortcutsOpen || aboutOpen || commandPaletteOpen || onboardingOpen,
     };
   }, [
     activePage,
@@ -91,6 +93,7 @@ export function useCommandContext(): CommandContext {
     shortcutsOpen,
     aboutOpen,
     commandPaletteOpen,
+    onboardingOpen,
   ]);
 }
 

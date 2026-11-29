@@ -6,31 +6,25 @@
   "searchResultsCount_one": "找到 {{count}} 项设置",
   "searchResultsCount_other": "找到 {{count}} 项设置",
   "searchEmptyTitle": "未找到匹配的设置",
-  "searchEmptyDescription": "请尝试其他关键词，例如主题、时间码、阈值或 FFmpeg。",
+  "searchEmptyDescription": "请尝试其他关键词，例如主题、缩放、字体、时间码或目录。",
   "categories": {
     "general": {
-      "label": "通用",
-      "description": "显示语言、启动页面以及后台任务行为。"
+      "label": "通用"
     },
     "appearance": {
-      "label": "外观",
-      "description": "工作台配色方案、界面密度与光标样式。"
+      "label": "外观"
     },
     "playback": {
-      "label": "播放与时间轴",
-      "description": "悬停预览位置、时间码格式、默认倍速与轨道预设。"
+      "label": "播放与时间轴"
     },
     "storyboard": {
-      "label": "故事板",
-      "description": "默认缩略图预览方式、卡片尺寸与时长对比条。"
+      "label": "故事板"
     },
     "analysis": {
-      "label": "分析与引擎",
-      "description": "默认神经网络切点检测参数、本地运行环境与数据存储。"
+      "label": "分析与引擎"
     },
     "about": {
-      "label": "关于",
-      "description": "应用版本、运行环境与技术栈信息。"
+      "label": "关于"
     }
   },
   "groups": {
@@ -38,11 +32,13 @@
     "workflow": "工作流与通知",
     "theme": "界面主题",
     "interface": "界面交互",
+    "typography": "字体与排版",
     "timeline": "时间轴",
     "playback": "播放",
     "cards": "卡片与预览",
     "defaults": "默认检测参数",
-    "runtime": "运行环境与存储",
+    "runtime": "运行环境与模型",
+    "storage": "数据存储目录",
     "reset": "重置偏好设置"
   },
   "general": {
@@ -73,17 +69,21 @@
       "title": "桌面通知",
       "description": "后台切点分析完成或失败时发送系统通知。",
       "keywords": "notification 通知 提醒 桌面 后台 任务"
+    },
+    "onboarding": {
+      "title": "新手引导",
+      "description": "重新打开交互式快速入门与初始配置引导。",
+      "keywords": "onboarding welcome guide 新手 引导 向导 入门 教程",
+      "button": "打开引导"
     }
   },
   "appearance": {
     "theme": {
       "title": "界面配色",
-      "description": "在冷调专业工作台与零色偏中性灰（调色参考）之间自由切换。",
+      "description": "在零色偏中性灰（调色参考）与冷调专业工作台之间自由切换。",
       "keywords": "theme 主题 配色 深色 浅色 冷调 中性灰 素白 雾灰 石墨灰 曜石黑 纯白 纯黑",
-      "tintedGroup": "冷调工作台",
-      "tintedBadge": "冷调灰阶",
       "neutralGroup": "中性灰",
-      "neutralBadge": "零色偏 R=G=B",
+      "tintedGroup": "冷调工作台",
       "names": {
         "paper": "素白",
         "mist": "雾灰",
@@ -94,6 +94,13 @@
         "graphite-neutral": "中性深灰",
         "obsidian-neutral": "纯黑"
       }
+    },
+    "uiZoom": {
+      "title": "界面缩放",
+      "description": "等比缩放工作台界面。按 {{shortcut}} 可快速重置为 100%。",
+      "keywords": "zoom scale 缩放 比例 界面 大小 100%",
+      "reset": "重置",
+      "resetTooltip": "重置缩放为 100%（{{shortcut}}）"
     },
     "density": {
       "title": "界面密度",
@@ -106,6 +113,25 @@
       "title": "控件使用手型光标",
       "description": "为按钮与开关启用手型光标。视频画布与时间轴镜头始终保持手型光标。",
       "keywords": "cursor pointer 光标 手型 鼠标 控件"
+    },
+    "latinFont": {
+      "title": "西文字体",
+      "description": "用于英文、数字与时间码显示。",
+      "keywords": "font typography latin english geist 字体 西文 英文 数字 排版",
+      "bundled": "应用默认",
+      "system": "跟随系统"
+    },
+    "fallbackFont": {
+      "title": "回退字体",
+      "description": "用于中文等非拉丁字符显示。",
+      "keywords": "font fallback cjk 字体 中文 回退 本地 系统 字体族",
+      "autoOption": "跟随系统",
+      "searchPlaceholder": "搜索已安装字体…",
+      "loading": "正在加载系统字体…",
+      "noMatches": "未找到匹配的字体",
+      "inputPlaceholder": "输入字体名称",
+      "reset": "重置",
+      "clearTooltip": "恢复为跟随系统"
     }
   },
   "playback": {
@@ -183,9 +209,9 @@
       "value": "{{sec}} 秒"
     },
     "runtime": {
-      "title": "本地引擎与数据存储",
-      "description": "FFmpeg 环境状态、TransNetV2 模型权重以及本地数据目录。",
-      "keywords": "ffmpeg transnetv2 onnx model 模型 下载 状态 运行环境 引擎 数据 目录 文件夹 路径 存储",
+      "title": "本地引擎状态",
+      "description": "FFmpeg 环境状态与 TransNetV2 模型权重。",
+      "keywords": "ffmpeg transnetv2 onnx model 模型 下载 状态 运行环境 引擎",
       "refresh": "刷新状态",
       "ffmpeg": "FFmpeg",
       "ffmpegReady": "可用",
@@ -195,10 +221,32 @@
       "modelDownloading": "正在下载 ({{pct}}%)",
       "modelMissing": "未下载",
       "downloadModel": "下载模型",
+      "modelDetails": "模型详情",
+      "modelSize": "模型体积",
       "modelPath": "模型路径",
       "dataDir": "数据目录",
       "dataDirUnavailable": "不可用",
       "openFolder": "打开文件夹"
+    },
+    "storage": {
+      "title": "数据存储目录",
+      "description": "管理存放已分析视频与本地预览缓存的文件夹。",
+      "keywords": "storage directory folder path 数据 存储 目录 文件夹 路径 磁盘 导入 位置",
+      "addFolder": "添加目录",
+      "addFolderDialogTitle": "选择数据存储目录",
+      "addPlaceholder": "输入本地文件夹完整路径",
+      "addConfirm": "添加",
+      "defaultBadge": "默认目录",
+      "primaryBadge": "默认导入位置",
+      "missingBadge": "目录不存在",
+      "itemCount_one": "{{count}} 项",
+      "itemCount_other": "{{count}} 项",
+      "setPrimary": "设为默认导入位置",
+      "openFolder": "打开目录",
+      "removeFolder": "移除",
+      "note": "素材库索引数据库始终保存在默认用户目录中。移除自定义目录会保留其磁盘文件与已有分析记录。",
+      "empty": "未获取到存储目录信息。",
+      "errorGeneric": "更新存储目录失败。"
     },
     "resetPrefs": {
       "title": "重置全部偏好设置",
@@ -213,7 +261,7 @@
   "about": {
     "title": "Cutaway",
     "tagline": "专为预告片打造的神经网络切点分析与时间线可视化工具。",
-    "keywords": "about version 关于 版本 cutaway 桌面端 网页端 electron",
+    "keywords": "about version 关于 版本 cutaway 桌面端 网页端 electron dring mit 许可 新手 引导",
     "version": "v{{version}}",
     "runtimeDesktop": "桌面客户端",
     "runtimeDesktopPlatform": "桌面客户端 · {{platform}}",
@@ -221,7 +269,12 @@
     "platformWin32": "Windows",
     "platformDarwin": "macOS",
     "platformLinux": "Linux",
-    "openDialog": "打开关于窗口",
-    "stack": "TransNetV2 · ONNX Runtime · FFmpeg"
+    "openDialog": "关于窗口",
+    "openGuide": "新手引导",
+    "openEngineSettings": "分析与引擎设置",
+    "githubRepo": "GitHub 仓库",
+    "projectCredit": "A Dring Project",
+    "copyright": "© 2026 Dring",
+    "license": "基于 MIT 开源协议发布"
   }
 }

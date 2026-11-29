@@ -65,12 +65,13 @@ MenubarSubTrigger.displayName = MenubarPrimitive.SubTrigger.displayName;
 export const MenubarSubContent = React.forwardRef<
   React.ComponentRef<typeof MenubarPrimitive.SubContent>,
   React.ComponentPropsWithoutRef<typeof MenubarPrimitive.SubContent>
->(({ className, ...props }, ref) => (
+>(({ className, alignOffset = -5, ...props }, ref) => (
   <MenubarPrimitive.Portal>
     <MenubarPrimitive.SubContent
       ref={ref}
+      alignOffset={alignOffset}
       className={cn(
-        'z-50 min-w-[180px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl',
+        'z-50 min-w-[180px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-sm',
         className,
       )}
       {...props}
@@ -104,7 +105,7 @@ export const MenubarContent = React.forwardRef<
           onFocusOutside?.(event);
         }}
         className={cn(
-          'z-50 min-w-[216px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-xl',
+          'z-50 min-w-[216px] overflow-hidden rounded-md border border-line-strong bg-menu-bg p-1 text-fg-1 shadow-sm',
           className,
         )}
         {...props}

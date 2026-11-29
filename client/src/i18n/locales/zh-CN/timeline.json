@@ -9,6 +9,7 @@
   },
   "lanes": {
     "ruler": "时间标尺",
+    "structure": "结构",
     "shots": "镜头",
     "pacing": "节奏",
     "audio": "音频",
@@ -30,6 +31,7 @@
   "thresholdValue": "阈值 {{value}}",
   "manualCut": "手动切点",
   "removeCut": "删除切点",
+  "removeCutAltHint": "按住 {{mod}} 点击切缝或点击手柄",
   "hover": {
     "shot": "镜头 #{{index}}",
     "cpm": "{{value}} CPM",
@@ -37,5 +39,14 @@
     "audioRms": "音频 {{value}}%",
     "confidence": "置信度 {{value}}",
     "duration": "{{value}} 秒"
+  },
+  "structure": {
+    "emptyHint": "双击添加结构段",
+    "untitled": "未命名段落",
+    "placeholder": "输入结构名称（如 序幕、铺垫、高潮）…",
+    "addSectionHere": "在此添加结构段",
+    "editSection": "编辑文本",
+    "jumpToStart": "跳至开头",
+    "deleteSection": "删除结构段"
   }
 }

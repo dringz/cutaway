@@ -23,9 +23,11 @@ export interface UIStore {
   shortcutsOpen: boolean;
   commandPaletteOpen: boolean;
   aboutOpen: boolean;
+  onboardingOpen: boolean;
   librarySearchOpen: boolean;
   librarySearchFocusSeq: number;
   editingTitleTrigger: number;
+  newGroupTrigger: number;
   editingNoteShotIndex: number | null;
   timelineZoomHandler: TimelineZoomHandler | null;
   timelineZoomCommand: { action: TimelineZoomAction; seq: number } | null;
@@ -43,9 +45,11 @@ export interface UIStore {
   setCommandPaletteOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
   setAboutOpen: (open: boolean) => void;
+  setOnboardingOpen: (open: boolean) => void;
   setLibrarySearchOpen: (open: boolean) => void;
   focusLibrarySearch: () => void;
   triggerRenameTitle: () => void;
+  triggerNewGroup: () => void;
   setEditingNoteShotIndex: (index: number | null) => void;
   registerTimelineZoomHandler: (handler: TimelineZoomHandler | null) => void;
   dispatchTimelineZoom: (action: TimelineZoomAction) => void;
@@ -73,9 +77,11 @@ export const useUIStore = create<UIStore>((set, get) => ({
   shortcutsOpen: false,
   commandPaletteOpen: false,
   aboutOpen: false,
+  onboardingOpen: false,
   librarySearchOpen: false,
   librarySearchFocusSeq: 0,
   editingTitleTrigger: 0,
+  newGroupTrigger: 0,
   editingNoteShotIndex: null,
   timelineZoomHandler: null,
   timelineZoomCommand: null,
@@ -135,6 +141,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
   toggleCommandPalette: () => set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
 
   setAboutOpen: (aboutOpen) => set({ aboutOpen }),
+  setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
 
   setLibrarySearchOpen: (librarySearchOpen) => set({ librarySearchOpen }),
   focusLibrarySearch: () =>
@@ -144,6 +151,7 @@ export const useUIStore = create<UIStore>((set, get) => ({
     })),
 
   triggerRenameTitle: () => set((s) => ({ editingTitleTrigger: s.editingTitleTrigger + 1 })),
+  triggerNewGroup: () => set((s) => ({ newGroupTrigger: s.newGroupTrigger + 1 })),
   setEditingNoteShotIndex: (editingNoteShotIndex) => set({ editingNoteShotIndex }),
 
   registerTimelineZoomHandler: (timelineZoomHandler) => set({ timelineZoomHandler }),

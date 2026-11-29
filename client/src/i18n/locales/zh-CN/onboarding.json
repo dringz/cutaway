@@ -1,0 +1,38 @@
+{
+  "dialogTitle": "欢迎使用 Cutaway",
+  "dialogDescription": "简单了解 Cutaway 的核心功能并完成初始设置。",
+  "stepCounter": "{{current}} / {{total}}",
+  "stepDotAria": "前往第 {{step}} 步",
+  "actions": {
+    "skip": "跳过",
+    "back": "上一步",
+    "next": "继续",
+    "getStarted": "开始使用"
+  },
+  "steps": {
+    "welcome": {
+      "title": "欢迎使用 Cutaway",
+      "description": "拖入视频文件，快速梳理镜头切点与整体剪辑节奏。"
+    },
+    "neural": {
+      "title": "本地自动分析",
+      "description": "自动识别镜头切换并绘制节奏变化，全程在本地完成，无需手动标记。"
+    },
+    "workspace": {
+      "title": "多视角梳理片段",
+      "description": "在时间轴、故事板与素材库之间自由切换，细致查看每一处剪辑细节。"
+    },
+    "setup": {
+      "title": "从你喜欢的样子开始",
+      "description": "选择偏好的语言与界面配色，之后可随时在设置中调整。",
+      "languageLabel": "显示语言",
+      "appearanceLabel": "界面配色",
+      "themes": {
+        "mist-neutral": "中性浅灰",
+        "graphite-neutral": "中性深灰",
+        "mist": "雾灰",
+        "obsidian": "曜石黑"
+      }
+    }
+  }
+}

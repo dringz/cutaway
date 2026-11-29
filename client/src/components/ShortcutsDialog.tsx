@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 
 const CATEGORY_ORDER: readonly CommandCategory[] = ['playback', 'edit', 'view', 'file', 'help'];
 
@@ -64,25 +65,27 @@ export function ShortcutsDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="flex h-[560px] max-h-[82vh] w-[560px] max-w-[92vw] flex-col overflow-hidden p-0">
+      <DialogContent className="flex h-[548px] max-h-[82vh] w-[560px] max-w-[92vw] flex-col overflow-hidden p-0">
         <div className="shrink-0 p-5 pb-3">
           <DialogHeader>
             <DialogTitle>{t('menu:shortcuts.title')}</DialogTitle>
-            <DialogDescription>{t('menu:shortcuts.description')}</DialogDescription>
+            <DialogDescription className="sr-only">
+              {t('menu:shortcuts.description')}
+            </DialogDescription>
           </DialogHeader>
 
-          <div className="relative mt-4">
+          <div className="relative mt-3.5">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-3"
               strokeWidth={1.75}
             />
-            <input
+            <Input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('menu:shortcuts.searchPlaceholder')}
-              className="h-9 w-full rounded-md border border-line-strong bg-surface-2 pl-9 pr-8 text-[13px] text-fg-1 placeholder:text-fg-3 outline-none transition-colors focus:border-accent select-text"
+              className="h-9 pl-9 pr-8 text-[13px] select-text"
             />
             {query.length > 0 && (
               <button

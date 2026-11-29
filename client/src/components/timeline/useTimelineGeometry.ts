@@ -139,8 +139,8 @@ export function useTimelineGeometry(
     if (!el) return;
 
     const updateWidth = () => {
-      const available = Math.max(320, Math.floor(el.clientWidth - GUTTER_WIDTH));
-      setViewportWidth(available);
+      const available = Math.max(120, Math.floor(el.clientWidth) - GUTTER_WIDTH);
+      setViewportWidth((prev) => (prev === available ? prev : available));
     };
 
     updateWidth();

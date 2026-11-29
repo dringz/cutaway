@@ -8,6 +8,7 @@ import { getDb } from './db.js';
 import { createApiRoutes } from './routes/analyses.js';
 import { createGroupRoutes } from './routes/groups.js';
 import { createJobRoutes } from './routes/jobs.js';
+import { createStorageRoutes } from './routes/storage.js';
 
 const STATIC_MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -41,6 +42,7 @@ export function createApp(): Hono {
   app.route('/api', createApiRoutes());
   app.route('/api', createGroupRoutes());
   app.route('/api', createJobRoutes());
+  app.route('/api', createStorageRoutes());
 
   // Production static asset serving & SPA fallback when client dist index.html exists
   const clientDistDir = process.env.CUTAWAY_CLIENT_DIST_DIR

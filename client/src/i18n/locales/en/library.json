@@ -39,7 +39,8 @@
     "emptyGroupHint": "Drag videos onto a group pill or use the right-click menu to organize.",
     "colorLabel": "Color",
     "noColor": "Default",
-    "newGroupDialogDesc": "Create a group and move {{count}} selected video(s) into it."
+    "newGroupDialogDesc": "Create a group and move {{count}} selected video(s) into it.",
+    "newGroupEmptyDesc": "Create a new group to organize your videos."
   },
   "view": {
     "grid": "Grid view",
@@ -49,7 +50,7 @@
   "batch": {
     "selectedCount": "{{count}} selected",
     "deleteSelected": "Delete selected",
-    "clearSelection": "Clear",
+    "clearSelection": "Clear selection",
     "draggingCount": "{{count}} videos"
   },
   "columns": {
@@ -71,7 +72,11 @@
   },
   "context": {
     "openInWorkspace": "Open in Workspace",
-    "deleteSelected": "Delete {{count}} selected"
+    "deleteSelected": "Delete {{count}} selected",
+    "newGroup": "New Group…",
+    "viewMode": "View Mode",
+    "selectAll": "Select All",
+    "showInspector": "Show Inspector"
   },
   "inspector": {
     "title": "Inspector",
@@ -96,7 +101,6 @@
     "batchActions": "Batch Actions",
     "overviewTitle": "Library Overview",
     "totalVideos": "Videos",
-    "totalGroups": "Groups",
-    "overviewHint": "Select a video to inspect its pacing rhythm, or drag across empty space to multi-select."
+    "totalGroups": "Groups"
   }
 }

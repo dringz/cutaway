@@ -6,31 +6,25 @@
   "searchResultsCount_one": "{{count}} matching setting",
   "searchResultsCount_other": "{{count}} matching settings",
   "searchEmptyTitle": "No matching settings",
-  "searchEmptyDescription": "Try a different keyword such as theme, timecode, threshold, or FFmpeg.",
+  "searchEmptyDescription": "Try a different keyword such as theme, zoom, font, timecode, or storage.",
   "categories": {
     "general": {
-      "label": "General",
-      "description": "Language, startup destination, and background job behavior."
+      "label": "General"
     },
     "appearance": {
-      "label": "Appearance",
-      "description": "Studio color palette, interface density, and cursor behavior."
+      "label": "Appearance"
     },
     "playback": {
-      "label": "Playback & Timeline",
-      "description": "Hover preview positioning, timecode formatting, speed, and default lanes."
+      "label": "Playback & Timeline"
     },
     "storyboard": {
-      "label": "Storyboard",
-      "description": "Default thumbnail preview behavior, card sizing, and duration bars."
+      "label": "Storyboard"
     },
     "analysis": {
-      "label": "Analysis & Engine",
-      "description": "Default neural cut detection parameters, local runtime status, and storage."
+      "label": "Analysis & Engine"
     },
     "about": {
-      "label": "About",
-      "description": "Application version, runtime environment, and credits."
+      "label": "About"
     }
   },
   "groups": {
@@ -38,11 +32,13 @@
     "workflow": "Workflow & Notifications",
     "theme": "Color Theme",
     "interface": "Interface",
+    "typography": "Typography",
     "timeline": "Timeline",
     "playback": "Playback",
     "cards": "Cards & Preview",
     "defaults": "Default Detection Parameters",
-    "runtime": "Runtime & Storage",
+    "runtime": "Runtime & Engine",
+    "storage": "Data Directories",
     "reset": "Reset Preferences"
   },
   "general": {
@@ -73,17 +69,21 @@
       "title": "Desktop Notifications",
       "description": "Notify when background cut analysis completes or fails.",
       "keywords": "notification alert toast desktop background job"
+    },
+    "onboarding": {
+      "title": "Welcome Guide",
+      "description": "Reopen the interactive quick-start tour and initial setup wizard.",
+      "keywords": "onboarding welcome guide tour setup wizard tutorial start",
+      "button": "Open Guide"
     }
   },
   "appearance": {
     "theme": {
       "title": "Theme",
-      "description": "Choose between cool-tinted studio palettes and zero-chroma neutral grays for color-critical grading.",
+      "description": "Choose between zero-chroma neutral grays for color-critical grading and cool-tinted studio palettes.",
       "keywords": "theme color dark light appearance studio neutral paper mist graphite obsidian",
-      "tintedGroup": "Tinted Studio",
-      "tintedBadge": "Cool Slate",
       "neutralGroup": "Neutral Gray",
-      "neutralBadge": "Zero-Chroma R=G=B",
+      "tintedGroup": "Tinted Studio",
       "names": {
         "paper": "Paper",
         "mist": "Mist",
@@ -94,6 +94,13 @@
         "graphite-neutral": "Graphite Neutral",
         "obsidian-neutral": "Obsidian Neutral"
       }
+    },
+    "uiZoom": {
+      "title": "Interface Zoom",
+      "description": "Scale the workspace UI proportionally. Press {{shortcut}} to reset to 100%.",
+      "keywords": "zoom scale magnification size dpi interface 100%",
+      "reset": "Reset",
+      "resetTooltip": "Reset zoom to 100% ({{shortcut}})"
     },
     "density": {
       "title": "UI Density",
@@ -106,6 +113,25 @@
       "title": "Pointer Cursor on Controls",
       "description": "Use a hand cursor on buttons and switches. Video canvas and timeline shots always use a pointer cursor.",
       "keywords": "cursor pointer hand mouse native desktop controls"
+    },
+    "latinFont": {
+      "title": "Latin Font",
+      "description": "Used for English text, numbers, and timecodes.",
+      "keywords": "font typography latin english geist sans mono typeface",
+      "bundled": "Default",
+      "system": "System"
+    },
+    "fallbackFont": {
+      "title": "Fallback Font",
+      "description": "Used for Chinese and other non-Latin characters.",
+      "keywords": "font fallback cjk chinese local system family typeface",
+      "autoOption": "System",
+      "searchPlaceholder": "Search installed fonts…",
+      "loading": "Loading system fonts…",
+      "noMatches": "No matching fonts",
+      "inputPlaceholder": "Enter font family name",
+      "reset": "Reset",
+      "clearTooltip": "Reset to system default"
     }
   },
   "playback": {
@@ -183,9 +209,9 @@
       "value": "{{sec}}s"
     },
     "runtime": {
-      "title": "Local Engine & Data Storage",
-      "description": "FFmpeg binary availability, TransNetV2 ONNX model weights, and local data folder.",
-      "keywords": "ffmpeg transnetv2 onnx model download status runtime engine data directory folder path storage",
+      "title": "Local Engine Status",
+      "description": "FFmpeg binary availability and TransNetV2 ONNX model weights.",
+      "keywords": "ffmpeg transnetv2 onnx model download status runtime engine",
       "refresh": "Refresh",
       "ffmpeg": "FFmpeg",
       "ffmpegReady": "Available",
@@ -195,10 +221,32 @@
       "modelDownloading": "Downloading ({{pct}}%)",
       "modelMissing": "Not downloaded",
       "downloadModel": "Download Model",
+      "modelDetails": "Model Details",
+      "modelSize": "Model Size",
       "modelPath": "Model Path",
       "dataDir": "Data Directory",
       "dataDirUnavailable": "Unavailable",
       "openFolder": "Open Folder"
+    },
+    "storage": {
+      "title": "Storage Directories",
+      "description": "Manage local folders where analyzed videos and preview caches are stored.",
+      "keywords": "storage directory folder path disk primary import data location",
+      "addFolder": "Add Folder",
+      "addFolderDialogTitle": "Select Storage Folder",
+      "addPlaceholder": "/path/to/storage/folder",
+      "addConfirm": "Add",
+      "defaultBadge": "Default",
+      "primaryBadge": "Import Destination",
+      "missingBadge": "Missing",
+      "itemCount_one": "{{count}} item",
+      "itemCount_other": "{{count}} items",
+      "setPrimary": "Set as Import Destination",
+      "openFolder": "Open Folder",
+      "removeFolder": "Remove Folder",
+      "note": "The library index database always stays in the default user folder. Removing a custom folder keeps its files and existing analyses intact.",
+      "empty": "No storage directories available.",
+      "errorGeneric": "Failed to update storage directory."
     },
     "resetPrefs": {
       "title": "Reset All Preferences",
@@ -213,7 +261,7 @@
   "about": {
     "title": "Cutaway",
     "tagline": "Neural cut analysis & timeline visualizer for trailers.",
-    "keywords": "about version cutaway desktop web electron license credits",
+    "keywords": "about version cutaway desktop web electron license credits dring mit guide",
     "version": "v{{version}}",
     "runtimeDesktop": "Desktop App",
     "runtimeDesktopPlatform": "Desktop App · {{platform}}",
@@ -221,7 +269,12 @@
     "platformWin32": "Windows",
     "platformDarwin": "macOS",
     "platformLinux": "Linux",
-    "openDialog": "Open About Dialog",
-    "stack": "TransNetV2 · ONNX Runtime · FFmpeg"
+    "openDialog": "About Window",
+    "openGuide": "Welcome Guide",
+    "openEngineSettings": "Analysis & Engine Settings",
+    "githubRepo": "GitHub Repository",
+    "projectCredit": "A Dring Project",
+    "copyright": "© 2026 Dring",
+    "license": "Released under the MIT License"
   }
 }

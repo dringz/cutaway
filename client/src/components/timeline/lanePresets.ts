@@ -2,6 +2,7 @@ import {
   Activity,
   AudioWaveform,
   Film,
+  Layers,
   Palette,
   Radar,
   type LucideIcon,
@@ -19,6 +20,7 @@ export const MAX_ZOOM = 8;
 export const WINDOW_OPTIONS = [5, 10, 15] as const;
 
 export const LANE_ORDER: readonly TimelineLaneKey[] = [
+  'structure',
   'shots',
   'pacing',
   'audio',
@@ -45,6 +47,15 @@ export interface LaneDefinition {
 }
 
 export const LANE_DEFINITIONS: Record<TimelineLaneKey, LaneDefinition> = {
+  structure: {
+    key: 'structure',
+    icon: Layers,
+    minHeight: 28,
+    maxHeight: 56,
+    defaultHeight: DEFAULT_LANE_HEIGHTS.structure,
+    minRowHeight: 28,
+    iconClassName: 'text-accent',
+  },
   shots: {
     key: 'shots',
     icon: Film,

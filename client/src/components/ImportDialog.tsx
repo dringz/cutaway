@@ -24,8 +24,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const VIDEO_EXT_RE = /\.(mp4|mov|webm|mkv|m4v|avi)$/i;
 
@@ -218,11 +220,11 @@ export function ImportDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setImportOpen}>
-      <DialogContent className="flex h-[476px] w-[520px] max-w-[92vw] flex-col overflow-hidden p-0">
-        <div className="shrink-0 border-b border-line px-5 py-4">
+      <DialogContent className="flex h-[456px] w-[520px] max-w-[92vw] flex-col overflow-hidden p-0">
+        <div className="shrink-0 border-b border-line px-5 py-3.5">
           <DialogHeader>
             <DialogTitle>{t('import:title')}</DialogTitle>
-            <DialogDescription>{t('import:description')}</DialogDescription>
+            <DialogDescription className="sr-only">{t('import:description')}</DialogDescription>
           </DialogHeader>
         </div>
 
@@ -293,15 +295,19 @@ export function ImportDialog(): React.JSX.Element {
                                 </div>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              aria-label={t('import:removeFile')}
-                              title={t('import:removeFile')}
-                              onClick={() => handleRemoveFile(idx)}
-                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
-                            >
-                              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                            </button>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  aria-label={t('import:removeFile')}
+                                  onClick={() => handleRemoveFile(idx)}
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-fg-3 transition-colors hover:bg-surface-3 hover:text-fg-1 cursor-pointer"
+                                >
+                                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>{t('import:removeFile')}</TooltipContent>
+                            </Tooltip>
                           </div>
                         ))}
                       </div>
@@ -360,7 +366,7 @@ export function ImportDialog(): React.JSX.Element {
                   {t('import:pathLabel')}
                 </label>
                 <div className="flex items-center gap-2">
-                  <input
+                  <Input
                     id="cutaway-import-path"
                     type="text"
                     value={localPath}
@@ -369,7 +375,7 @@ export function ImportDialog(): React.JSX.Element {
                       setErrorMsg(null);
                     }}
                     placeholder={t('import:pathPlaceholder')}
-                    className="h-[var(--control-md)] min-w-0 flex-1 rounded-sm border border-line bg-surface-2 px-3 font-mono text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
+                    className="h-[var(--control-md)] min-w-0 flex-1 px-3 font-mono text-[13px] select-text"
                   />
                   {isElectron && (
                     <Button
@@ -395,13 +401,13 @@ export function ImportDialog(): React.JSX.Element {
                 >
                   {t('import:titleLabel')}
                 </label>
-                <input
+                <Input
                   id="cutaway-import-title"
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={t('import:titlePlaceholder')}
-                  className="h-[var(--control-md)] w-full rounded-sm border border-line bg-surface-2 px-3 text-[13px] text-fg-1 placeholder:text-fg-3 focus:border-accent/60 focus:outline-none select-text"
+                  className="h-[var(--control-md)] px-3 text-[13px] select-text"
                 />
               </div>
             )}

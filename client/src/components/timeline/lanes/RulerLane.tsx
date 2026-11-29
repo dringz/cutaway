@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTimecode } from '@shared/analytics';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { RULER_HEIGHT } from '../lanePresets';
 import type { RulerTicks } from '../useTimelineGeometry';
 
@@ -74,23 +75,30 @@ export const RulerLane = React.memo(function RulerLane({
       {manualCutFrames.map((frame) => {
         const cutSec = frame / safeFps;
         const x = (Math.max(0, Math.min(safeDuration, cutSec)) / safeDuration) * trackWidth;
+        const markerLabel = `${t('timeline:manualCut')} · ${formatTimecode(cutSec, safeFps)}`;
         return (
-          <button
-            key={frame}
-            type="button"
-            title={`${t('timeline:manualCut')} · ${formatTimecode(cutSec, safeFps)}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSeekToSec(cutSec);
-            }}
-            className="absolute bottom-0 z-10 flex h-2.5 w-2.5 -translate-x-1/2 cursor-pointer items-end justify-center opacity-85 transition-opacity hover:opacity-100"
-            style={{ left: x }}
-          >
-            <svg width="7" height="6" viewBox="0 0 7 6" className="block" aria-hidden="true">
-              <polygon points="3.5,0 7,6 0,6" fill="var(--color-cut)" />
-            </svg>
-          </button>
+          <Tooltip key={frame}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={markerLabel}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSeekToSec(cutSec);
+                }}
+                className="absolute bottom-0 z-10 flex h-2.5 w-2.5 -translate-x-1/2 cursor-pointer items-end justify-center opacity-85 transition-opacity hover:opacity-100"
+                style={{ left: x }}
+              >
+                <svg width="7" height="6" viewBox="0 0 7 6" className="block" aria-hidden="true">
+                  <polygon points="3.5,0 7,6 0,6" fill="var(--color-cut)" />
+                </svg>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {markerLabel}
+            </TooltipContent>
+          </Tooltip>
         );
       })}
     </div>

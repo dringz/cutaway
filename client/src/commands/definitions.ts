@@ -7,12 +7,14 @@ import {
   FileJson,
   FileSpreadsheet,
   FolderOpen,
+  FolderPlus,
   Gauge,
   Globe,
   HardDrive,
   Info,
   Keyboard,
   LayoutGrid,
+  List,
   Maximize2,
   Monitor,
   MousePointerClick,
@@ -30,6 +32,7 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Undo2,
   ZoomIn,
@@ -76,7 +79,12 @@ export function getCommandContext(): CommandContext {
     canRedo: historyState.canRedo(activeId),
     undoMeta: historyState.peekUndo(activeId),
     redoMeta: historyState.peekRedo(activeId),
-    hasModalOpen: uiState.importOpen || uiState.shortcutsOpen || uiState.aboutOpen || uiState.commandPaletteOpen,
+    hasModalOpen:
+      uiState.importOpen ||
+      uiState.shortcutsOpen ||
+      uiState.aboutOpen ||
+      uiState.commandPaletteOpen ||
+      uiState.onboardingOpen,
   };
 }
 
@@ -115,6 +123,16 @@ export const COMMANDS: readonly Command[] = [
     allowInInput: true,
     run: () => {
       useUIStore.getState().openImport('local-path');
+    },
+  },
+  {
+    id: 'library.newGroup',
+    category: 'file',
+    titleKey: 'menu:commands.newGroup',
+    icon: FolderPlus,
+    when: (ctx) => ctx.activePage === 'library',
+    run: () => {
+      useUIStore.getState().triggerNewGroup();
     },
   },
   {
@@ -301,6 +319,28 @@ export const COMMANDS: readonly Command[] = [
     },
   },
   {
+    id: 'library.viewMode.grid',
+    category: 'view',
+    titleKey: 'menu:commands.libraryViewGrid',
+    icon: LayoutGrid,
+    when: (ctx) => ctx.activePage === 'library',
+    checked: () => usePrefsStore.getState().libraryViewMode === 'grid',
+    run: () => {
+      usePrefsStore.getState().setLibraryViewMode('grid');
+    },
+  },
+  {
+    id: 'library.viewMode.list',
+    category: 'view',
+    titleKey: 'menu:commands.libraryViewList',
+    icon: List,
+    when: (ctx) => ctx.activePage === 'library',
+    checked: () => usePrefsStore.getState().libraryViewMode === 'list',
+    run: () => {
+      usePrefsStore.getState().setLibraryViewMode('list');
+    },
+  },
+  {
     id: 'view.toggleLibrary',
     category: 'view',
     titleKey: 'menu:commands.toggleLibrary',
@@ -320,10 +360,17 @@ export const COMMANDS: readonly Command[] = [
     icon: PanelRight,
     shortcut: 'Mod+Alt+B',
     allowInInput: true,
-    when: (ctx) => ctx.activePage === 'workspace',
-    checked: (ctx) => ctx.showInspector,
-    run: () => {
-      usePrefsStore.getState().toggleInspector();
+    when: (ctx) => ctx.activePage === 'workspace' || ctx.activePage === 'library',
+    checked: (ctx) =>
+      ctx.activePage === 'library'
+        ? usePrefsStore.getState().showLibraryPageInspector
+        : ctx.showInspector,
+    run: (ctx) => {
+      if (ctx.activePage === 'library') {
+        usePrefsStore.getState().toggleLibraryPageInspector();
+      } else {
+        usePrefsStore.getState().toggleInspector();
+      }
     },
   },
   {
@@ -410,6 +457,40 @@ export const COMMANDS: readonly Command[] = [
     when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: () => {
       useUIStore.getState().dispatchTimelineZoom({ type: 'fit' });
+    },
+  },
+  {
+    id: 'view.uiZoomIn',
+    category: 'view',
+    titleKey: 'menu:commands.uiZoomIn',
+    icon: ZoomIn,
+    shortcut: 'Mod+=',
+    altShortcuts: ['Mod++'],
+    allowInInput: true,
+    run: () => {
+      usePrefsStore.getState().stepUiZoom(1);
+    },
+  },
+  {
+    id: 'view.uiZoomOut',
+    category: 'view',
+    titleKey: 'menu:commands.uiZoomOut',
+    icon: ZoomOut,
+    shortcut: 'Mod+-',
+    allowInInput: true,
+    run: () => {
+      usePrefsStore.getState().stepUiZoom(-1);
+    },
+  },
+  {
+    id: 'view.uiZoomReset',
+    category: 'view',
+    titleKey: 'menu:commands.uiZoomReset',
+    icon: Maximize2,
+    shortcut: 'Mod+0',
+    allowInInput: true,
+    run: () => {
+      usePrefsStore.getState().resetUiZoom();
     },
   },
   {
@@ -647,6 +728,15 @@ export const COMMANDS: readonly Command[] = [
     },
   },
   {
+    id: 'help.onboarding',
+    category: 'help',
+    titleKey: 'menu:commands.onboarding',
+    icon: Sparkles,
+    run: () => {
+      useUIStore.getState().setOnboardingOpen(true);
+    },
+  },
+  {
     id: 'help.about',
     category: 'help',
     titleKey: 'menu:commands.about',
@@ -661,12 +751,18 @@ export const COMMAND_MAP: ReadonlyMap<string, Command> = new Map(
   COMMANDS.map((cmd) => [cmd.id, cmd]),
 );
 
+const COMMAND_ALIASES: Readonly<Record<string, string>> = {
+  'library.view.grid': 'library.viewMode.grid',
+  'library.view.list': 'library.viewMode.list',
+  'library.toggleInspector': 'view.toggleInspector',
+};
+
 export function getCommandById(id: string): Command | undefined {
-  return COMMAND_MAP.get(id);
+  return COMMAND_MAP.get(COMMAND_ALIASES[id] ?? id);
 }
 
 export function executeCommand(id: string, args?: unknown): boolean {
-  const cmd = COMMAND_MAP.get(id);
+  const cmd = getCommandById(id);
   if (!cmd) return false;
   const ctx = getCommandContext();
   if (cmd.when && !cmd.when(ctx)) return false;

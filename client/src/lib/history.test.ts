@@ -29,6 +29,7 @@ function makeDoc(overrides?: Partial<AnalysisDoc>): AnalysisDoc {
       removedFrames: overrides?.manualEdits?.removedFrames ?? [],
     },
     notes: { ...(overrides?.notes ?? {}) },
+    structure: (overrides?.structure ?? []).map((s) => ({ ...s })),
     ...(overrides?.title !== undefined ? { title: overrides.title } : {}),
   };
 }

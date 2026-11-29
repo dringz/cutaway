@@ -229,13 +229,19 @@ const ShotCard = React.memo(function ShotCard({
 
             {/* Top-right: Note icon only when shot has a note */}
             {hasNote && (
-              <span
-                title={note}
-                aria-label={t('storyboard:hasNote')}
-                className="pointer-events-none absolute right-2 top-2 inline-flex items-center justify-center rounded-sm bg-app/75 p-1 text-accent backdrop-blur-[2px]"
-              >
-                <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.75} />
-              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span
+                    aria-label={t('storyboard:hasNote')}
+                    className="absolute right-2 top-2 inline-flex items-center justify-center rounded-sm bg-app/75 p-1 text-accent backdrop-blur-[2px]"
+                  >
+                    <MessageSquareText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[240px] whitespace-pre-wrap break-words">
+                  {note}
+                </TooltipContent>
+              </Tooltip>
             )}
 
             {/* Bottom-left: Timecode range on hover */}
@@ -261,24 +267,28 @@ const ShotCard = React.memo(function ShotCard({
 
           {/* Dedicated Duration Proportion Bar directly below the 16:9 thumbnail */}
           {colorByDuration && (
-            <div
-              title={t('storyboard:durationBarTooltip', {
-                duration: formatDuration(shot.durationSec),
-                max: formatDuration(maxShotDuration),
-                pct: Math.round((shot.durationSec / maxShotDuration) * 100),
-              })}
-              className="h-[5px] w-full bg-surface-3/85"
-            >
-              <div
-                className={cn(
-                  'h-full transition-[width] duration-200',
-                  getDurationBarColorClass(shot.durationSec),
-                )}
-                style={{
-                  width: `${Math.max(4, Math.min(100, (shot.durationSec / maxShotDuration) * 100)).toFixed(2)}%`,
-                }}
-              />
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="h-[5px] w-full bg-surface-3/85">
+                  <div
+                    className={cn(
+                      'h-full transition-[width] duration-200',
+                      getDurationBarColorClass(shot.durationSec),
+                    )}
+                    style={{
+                      width: `${Math.max(4, Math.min(100, (shot.durationSec / maxShotDuration) * 100)).toFixed(2)}%`,
+                    }}
+                  />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {t('storyboard:durationBarTooltip', {
+                  duration: formatDuration(shot.durationSec),
+                  max: formatDuration(maxShotDuration),
+                  pct: Math.round((shot.durationSec / maxShotDuration) * 100),
+                })}
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       </ContextMenuTrigger>
@@ -452,20 +462,25 @@ export function StoryboardGrid(): React.JSX.Element {
           </div>
 
           {activeBucket && (
-            <button
-              type="button"
-              onClick={() => setHighlightedBucketId(null)}
-              title={t('storyboard:clearFilter')}
-              className="inline-flex h-[var(--control-sm)] min-w-0 items-center gap-1 rounded-sm bg-accent-soft px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/20 cursor-pointer"
-            >
-              <span className="truncate">
-                {t('storyboard:filterActive', {
-                  label: activeBucket.label,
-                  count: visibleShots.length,
-                })}
-              </span>
-              <X className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setHighlightedBucketId(null)}
+                  aria-label={t('storyboard:clearFilter')}
+                  className="inline-flex h-[var(--control-sm)] min-w-0 items-center gap-1 rounded-sm bg-accent-soft px-2 text-[12px] font-medium text-accent transition-colors hover:bg-accent/20 cursor-pointer"
+                >
+                  <span className="truncate">
+                    {t('storyboard:filterActive', {
+                      label: activeBucket.label,
+                      count: visibleShots.length,
+                    })}
+                  </span>
+                  <X className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('storyboard:clearFilter')}</TooltipContent>
+            </Tooltip>
           )}
 
           {!activeBucket && (
