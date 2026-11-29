@@ -1,0 +1,82 @@
+name: Build LGPL FFmpeg for macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      ffmpeg_version:
+        description: 'FFmpeg release version (e.g. 8.1.2)'
+        required: false
+        default: '8.1.2'
+
+jobs:
+  build-macos-lgpl:
+    name: Build LGPL FFmpeg (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            arch: arm64
+          - os: macos-13
+            arch: x64
+
+    steps:
+      - name: Install build dependencies
+        run: |
+          brew install nasm pkg-config webp
+
+      - name: Download FFmpeg release source tarball
+        env:
+          FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
+        run: |
+          curl -fSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o "ffmpeg-${FFMPEG_VERSION}.tar.xz"
+          tar -xf "ffmpeg-${FFMPEG_VERSION}.tar.xz"
+
+      - name: Configure and compile strict LGPL shared FFmpeg + FFprobe
+        env:
+          FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
+        run: |
+          cd "ffmpeg-${FFMPEG_VERSION}"
+          PREFIX="$PWD/../dist"
+          ./configure \
+            --prefix="$PREFIX" \
+            --disable-gpl \
+            --disable-nonfree \
+            --enable-version3 \
+            --enable-shared \
+            --disable-static \
+            --disable-debug \
+            --disable-doc \
+            --disable-ffplay \
+            --enable-ffmpeg \
+            --enable-ffprobe \
+            --enable-libwebp \
+            --extra-ldflags="-Wl,-rpath,@loader_path/../lib"
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+
+      - name: Verify LGPL compliance and libwebp support
+        run: |
+          ./dist/bin/ffmpeg -version | tee version.txt
+          ./dist/bin/ffprobe -version | tee probe-version.txt
+          if grep -q -- '--enable-gpl' version.txt || grep -q -- '--enable-nonfree' version.txt; then
+            echo "ERROR: GPL or nonfree flags detected!"
+            exit 1
+          fi
+          ./dist/bin/ffmpeg -hide_banner -encoders | grep -q libwebp
+
+      - name: Package macOS LGPL archive with license and source metadata
+        env:
+          FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '8.1.2' }}
+        run: |
+          cp "ffmpeg-${FFMPEG_VERSION}/COPYING.LGPLv3" dist/LICENSE.txt
+          tar -czf "ffmpeg-${FFMPEG_VERSION}-darwin-${{ matrix.arch }}-lgpl-shared.tar.gz" -C dist bin lib LICENSE.txt
+
+      - name: Upload artifacts (binaries + corresponding source tarball)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-lgpl-darwin-${{ matrix.arch }}
+          path: |
+            ffmpeg-*-darwin-${{ matrix.arch }}-lgpl-shared.tar.gz
+            ffmpeg-*.tar.xz

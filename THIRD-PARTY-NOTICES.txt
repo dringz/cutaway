@@ -1,0 +1,69 @@
+THIRD-PARTY SOFTWARE NOTICES AND LICENSES
+=========================================
+
+Cutaway itself is licensed under the MIT License (see LICENSE).
+Packaged desktop distributions of Cutaway bundle the following unmodified
+third-party components, each governed by its own respective license:
+
+------------------------------------------------------------------------
+1. FFmpeg & FFprobe (LGPL-3.0-or-later)
+------------------------------------------------------------------------
+Cutaway invokes unmodified FFmpeg and FFprobe executables as separate child
+processes (never statically or dynamically linked into Cutaway's own code).
+Bundled FFmpeg/FFprobe binaries are built strictly without `--enable-gpl` and
+without `--enable-nonfree`, using dynamic linking (`--enable-shared`) under the
+GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later).
+
+- License texts:
+  * LICENSES/FFmpeg-LGPL-3.0.txt (GNU Lesser General Public License v3.0)
+  * LICENSES/FFmpeg-GPL-3.0-REFERENCE.txt (GNU General Public License v3.0,
+    included solely as the base text incorporated by LGPL v3.0 §4(b) for FFmpeg;
+    Cutaway itself is NOT licensed under the GPL)
+- Exact version & configure flags of the bundled binaries:
+  * See `resources/bin/FFMPEG-BUILD-INFO.txt` (or `resources/bin/LICENSE.txt`)
+    inside the packaged application directory.
+- Corresponding Source Code:
+  * Cutaway Releases: https://github.com/dringz/cutaway/releases
+  * Upstream FFmpeg releases: https://ffmpeg.org/releases/
+  * Upstream LGPL build scripts (Windows/Linux): https://github.com/BtbN/FFmpeg-Builds
+- Binary replacement:
+  * Users may replace the bundled FFmpeg/FFprobe binaries or shared libraries
+    in `resources/bin/`, or override them via the `FFMPEG_PATH` and
+    `FFPROBE_PATH` environment variables.
+
+------------------------------------------------------------------------
+2. ONNX Runtime / onnxruntime-node (MIT License)
+------------------------------------------------------------------------
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+Cutaway uses Microsoft ONNX Runtime (`onnxruntime-node`) strictly with the CPU
+execution provider (`executionProviders: ['cpu']`). Proprietary GPU runtime
+libraries (`DirectML.dll`) and shader compilers (`dxcompiler.dll`) are pruned
+from packaged Windows distributions and are not redistributed by Cutaway.
+
+- License text: LICENSES/ONNX-Runtime-MIT.txt
+- Third-party notices bundled in ONNX Runtime:
+  LICENSES/ONNX-Runtime-ThirdPartyNotices.txt
+- Project homepage: https://github.com/microsoft/onnxruntime
+
+------------------------------------------------------------------------
+3. TransNetV2 Pretrained Model Weights (`transnetv2.onnx`, MIT License)
+------------------------------------------------------------------------
+Copyright (c) 2020 Tomáš Souček
+
+Cutaway uses the TransNetV2 shot boundary detection neural network model
+(`soCzech/TransNetV2`), converted to ONNX format (`elya5/transnetv2`).
+
+- License text: LICENSES/TransNetV2-MIT.txt
+- Original repository: https://github.com/soCzech/TransNetV2
+- ONNX model repository: https://huggingface.co/elya5/transnetv2
+
+------------------------------------------------------------------------
+4. Electron, Chromium & JavaScript Dependencies
+------------------------------------------------------------------------
+Packaged desktop distributions also include Electron and Chromium runtimes
+(including Chromium's LGPL `ffmpeg.dll` without proprietary codecs). Their
+copyright notices and licenses are provided in the application root directory:
+
+- LICENSE.electron.txt
+- LICENSES.chromium.html

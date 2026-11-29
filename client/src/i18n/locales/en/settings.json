@@ -275,6 +275,12 @@
     "githubRepo": "GitHub Repository",
     "projectCredit": "A Dring Project",
     "copyright": "© 2026 Dring",
-    "license": "Released under the MIT License"
+    "license": "Released under the MIT License",
+    "thirdPartyTitle": "Open Source Components",
+    "thirdPartyNote": "This application uses unmodified FFmpeg/FFprobe binaries licensed under the LGPLv3, Microsoft ONNX Runtime (MIT), and the TransNetV2 model by Tomáš Souček (MIT). Full texts are included in THIRD-PARTY-NOTICES.txt and LICENSES/.",
+    "ffmpegSourceLink": "FFmpeg Source Code",
+    "ffmpegNotice": "LGPLv3 · Dynamically linked external CLI binaries",
+    "onnxNotice": "MIT License · Microsoft Corporation (CPU execution)",
+    "transnetNotice": "MIT License · Tomáš Souček (soCzech/TransNetV2)"
   }
 }

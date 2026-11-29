@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Download, Loader2, SlidersHorizontal } from 'lucide-react';
+import { ChevronRight, Download, ExternalLink, Loader2, SlidersHorizontal } from 'lucide-react';
 import { getDesktopBridge } from '@/lib/desktop';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { useUIStore } from '@/state/uiStore';
@@ -169,6 +169,40 @@ export function AboutDialog(): React.JSX.Element {
               </span>
               <ChevronRight className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
             </button>
+          </div>
+        </div>
+
+        {/* Third-Party Open Source Notice */}
+        <div className="border-t border-line px-6 py-3.5 text-[11.5px] leading-relaxed text-fg-3">
+          <p>{t('settings:about.thirdPartyNote')}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a
+              href="https://github.com/dringz/cutaway/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-fg-2 underline-offset-2 transition-colors hover:text-fg-1 hover:underline"
+            >
+              <span>{t('settings:about.ffmpegSourceLink')}</span>
+              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+            </a>
+            <a
+              href="https://github.com/microsoft/onnxruntime"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-fg-2 underline-offset-2 transition-colors hover:text-fg-1 hover:underline"
+            >
+              <span>ONNX Runtime</span>
+              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+            </a>
+            <a
+              href="https://github.com/soCzech/TransNetV2"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-fg-2 underline-offset-2 transition-colors hover:text-fg-1 hover:underline"
+            >
+              <span>TransNetV2</span>
+              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+            </a>
           </div>
         </div>
 

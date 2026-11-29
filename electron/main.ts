@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,7 +19,6 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const requireFromMain = createRequire(import.meta.url);
 
 interface StartedServer {
   server: unknown;
@@ -555,31 +553,22 @@ async function listSystemFontsCached(): Promise<string[]> {
   }
 }
 
-function normalizeAsarPath(binPath: string): string {
-  return binPath.replace(/\.asar(?=[/\\]|$)/i, '.asar.unpacked');
+function getBundledFfmpegDir(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'bin')
+    : path.resolve(process.cwd(), 'data', 'ffmpeg', `${process.platform}-${process.arch}`);
 }
 
-function resolveBundledFfmpegPath(): string | null {
-  try {
-    const raw = requireFromMain('ffmpeg-static') as string | null;
-    if (typeof raw !== 'string' || raw.length === 0) return null;
-    const candidate = app.isPackaged ? normalizeAsarPath(raw) : raw;
-    return fs.existsSync(candidate) ? candidate : null;
-  } catch {
-    return null;
+function resolveBundledBinaryPath(baseName: 'ffmpeg' | 'ffprobe'): string | null {
+  const dir = getBundledFfmpegDir();
+  const exeName = isWin ? `${baseName}.exe` : baseName;
+  const candidates = [path.join(dir, exeName), path.join(dir, 'bin', exeName)];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
   }
-}
-
-function resolveBundledFfprobePath(): string | null {
-  try {
-    const mod = requireFromMain('ffprobe-static') as { path?: string } | null;
-    const raw = mod?.path;
-    if (typeof raw !== 'string' || raw.length === 0) return null;
-    const candidate = app.isPackaged ? normalizeAsarPath(raw) : raw;
-    return fs.existsSync(candidate) ? candidate : null;
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 function configureEnvironment(): void {
@@ -597,15 +586,17 @@ function configureEnvironment(): void {
     ? path.join(process.resourcesPath, 'models', 'transnetv2.onnx')
     : path.resolve(process.cwd(), 'data', 'models', 'transnetv2.onnx');
 
+  process.env.CUTAWAY_BUNDLED_FFMPEG_DIR = getBundledFfmpegDir();
+
   if (!process.env.FFMPEG_PATH) {
-    const ffmpegPath = resolveBundledFfmpegPath();
+    const ffmpegPath = resolveBundledBinaryPath('ffmpeg');
     if (ffmpegPath) {
       process.env.FFMPEG_PATH = ffmpegPath;
     }
   }
 
   if (!process.env.FFPROBE_PATH) {
-    const ffprobePath = resolveBundledFfprobePath();
+    const ffprobePath = resolveBundledBinaryPath('ffprobe');
     if (ffprobePath) {
       process.env.FFPROBE_PATH = ffprobePath;
     }

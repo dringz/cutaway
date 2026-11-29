@@ -14,13 +14,21 @@ directories:
 asar: true
 asarUnpack:
   - node_modules/onnxruntime-node/**
-  - node_modules/ffmpeg-static/**
-  - node_modules/ffprobe-static/**
   - dist/server/services/analysisWorker.js
+
+extraFiles:
+  - from: LICENSE
+    to: LICENSE
+  - from: THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
+  - from: LICENSES
+    to: LICENSES
 
 extraResources:
   - from: data/models/transnetv2.onnx
     to: models/transnetv2.onnx
+  - from: LICENSES/TransNetV2-MIT.txt
+    to: models/LICENSE.txt
 
 files:
   - dist/**
@@ -34,6 +42,9 @@ files:
   - '!electron/**'
   - '!scripts/**'
   - '!docs/**'
+  - '!LICENSES/**'
+  - '!THIRD-PARTY-NOTICES.txt'
+  - '!.github/**'
   - '!release/**'
   - '!README.md'
   - '!vite.config.ts'

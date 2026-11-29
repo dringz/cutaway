@@ -1,9 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 
 /**
- * electron-builder afterPack hook: prunes non-target platform/arch binaries
- * from unpacked onnxruntime-node and ffprobe-static so installers stay lean.
+ * electron-builder afterPack hook:
+ * 1. Prunes non-target platform/arch binaries from unpacked onnxruntime-node.
+ * 2. Prunes unused proprietary DirectML.dll & dxcompiler.dll on Windows
+ *    (Cutaway runs TransNetV2 strictly with the CPU execution provider).
+ * 3. Copies the pre-verified LGPL FFmpeg/FFprobe bundle from
+ *    data/ffmpeg/<platform>-<arch>/ into resources/bin/ and verifies compliance.
  */
 export default async function afterPack(context) {
   const { appOutDir, electronPlatformName, arch } = context;
@@ -53,19 +59,62 @@ export default async function afterPack(context) {
     }
   };
 
-  // Prune onnxruntime-node/bin/napi-v6/<os>/<arch>
+  // 1. Prune onnxruntime-node/bin/napi-v*/<os>/<arch>
   const ortBinDir = path.join(unpackedNm, 'onnxruntime-node', 'bin');
   try {
     const napiDirs = await fs.readdir(ortBinDir, { withFileTypes: true });
     for (const d of napiDirs) {
-      if (d.isDirectory()) {
-        await pruneByOsAndArch(path.join(ortBinDir, d.name));
+      if (!d.isDirectory()) continue;
+      const napiPath = path.join(ortBinDir, d.name);
+      await pruneByOsAndArch(napiPath);
+
+      // 2. Remove unused DirectML.dll (Microsoft proprietary) & dxcompiler.dll on Windows
+      if (electronPlatformName === 'win32') {
+        const winArchDir = path.join(napiPath, 'win32', targetArch);
+        for (const unusedDll of ['DirectML.dll', 'dxcompiler.dll']) {
+          await fs.rm(path.join(winArchDir, unusedDll), { force: true }).catch(() => undefined);
+        }
       }
     }
   } catch {
     // Ignore if missing
   }
 
-  // Prune ffprobe-static/bin/<os>/<arch>
-  await pruneByOsAndArch(path.join(unpackedNm, 'ffprobe-static', 'bin'));
+  // 3. Bundle strictly-LGPL FFmpeg & FFprobe into resources/bin/
+  const platformKey = `${electronPlatformName}-${targetArch}`;
+  const ffmpegSrcDir = path.resolve(process.cwd(), 'data', 'ffmpeg', platformKey);
+  if (!fsSync.existsSync(ffmpegSrcDir)) {
+    throw new Error(
+      `[afterPack] Missing LGPL FFmpeg bundle at ${ffmpegSrcDir}. Run "pnpm run setup:ffmpeg" first.`,
+    );
+  }
+
+  const ffmpegDstDir = path.join(resourcesDir, 'bin');
+  await fs.rm(ffmpegDstDir, { recursive: true, force: true });
+  await fs.cp(ffmpegSrcDir, ffmpegDstDir, { recursive: true, verbatimSymlinks: true });
+
+  // Verify bundled FFmpeg & FFprobe compliance when packaging on matching host OS/arch
+  if (electronPlatformName === process.platform && targetArch === process.arch) {
+    const exeExt = electronPlatformName === 'win32' ? '.exe' : '';
+    const ffmpegBin =
+      electronPlatformName === 'win32'
+        ? path.join(ffmpegDstDir, `ffmpeg${exeExt}`)
+        : path.join(ffmpegDstDir, 'bin', `ffmpeg${exeExt}`);
+    const ffprobeBin =
+      electronPlatformName === 'win32'
+        ? path.join(ffmpegDstDir, `ffprobe${exeExt}`)
+        : path.join(ffmpegDstDir, 'bin', `ffprobe${exeExt}`);
+
+    for (const binPath of [ffmpegBin, ffprobeBin]) {
+      const res = spawnSync(binPath, ['-version'], { encoding: 'utf8', windowsHide: true });
+      if (res.status !== 0) {
+        throw new Error(`[afterPack] Failed to run bundled binary ${binPath}: ${res.stderr}`);
+      }
+      if (res.stdout.includes('--enable-gpl') || res.stdout.includes('--enable-nonfree')) {
+        throw new Error(
+          `[afterPack] Compliance violation: ${binPath} contains --enable-gpl or --enable-nonfree!`,
+        );
+      }
+    }
+  }
 }

@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import type { AudioEnvelope, ColorBarcodeBin, SpriteManifest } from '../../shared/types.js';
@@ -48,61 +47,49 @@ export interface SpriteGenerationResult {
 
 let cachedFfmpegAvailableKey: string | null = null;
 let cachedFfmpegAvailable = false;
-let cachedBundledFfmpeg: string | null | undefined;
-let cachedBundledFfprobe: string | null | undefined;
-const requireFromFfmpeg = createRequire(import.meta.url);
 
 function normalizeAsarPath(binPath: string): string {
   return binPath.replace(/\.asar(?=[/\\]|$)/i, '.asar.unpacked');
 }
 
-function getBundledFfmpegFallback(): string | null {
-  if (cachedBundledFfmpeg !== undefined) return cachedBundledFfmpeg;
-  try {
-    const raw = requireFromFfmpeg('ffmpeg-static') as string | null;
-    if (typeof raw === 'string' && raw.length > 0) {
-      const normalized = normalizeAsarPath(raw);
-      if (fs.existsSync(normalized)) {
-        cachedBundledFfmpeg = normalized;
-        return cachedBundledFfmpeg;
-      }
-    }
-  } catch {
-    // Optional dependency not installed
+function getBundledFfmpegSearchDirs(): string[] {
+  const dirs: string[] = [];
+  const envDir = process.env.CUTAWAY_BUNDLED_FFMPEG_DIR?.trim();
+  if (envDir) {
+    dirs.push(path.resolve(envDir));
   }
-  cachedBundledFfmpeg = null;
-  return null;
+  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  if (typeof resourcesPath === 'string' && resourcesPath.length > 0) {
+    dirs.push(path.join(resourcesPath, 'bin'));
+  }
+  dirs.push(path.resolve(process.cwd(), 'data', 'ffmpeg', `${process.platform}-${process.arch}`));
+  return dirs;
 }
 
-function getBundledFfprobeFallback(): string | null {
-  if (cachedBundledFfprobe !== undefined) return cachedBundledFfprobe;
-  try {
-    const mod = requireFromFfmpeg('ffprobe-static') as { path?: string } | null;
-    const raw = mod?.path;
-    if (typeof raw === 'string' && raw.length > 0) {
-      const normalized = normalizeAsarPath(raw);
+function findBundledBinary(baseName: 'ffmpeg' | 'ffprobe'): string | null {
+  const exeName = process.platform === 'win32' ? `${baseName}.exe` : baseName;
+  for (const dir of getBundledFfmpegSearchDirs()) {
+    const candidates = [path.join(dir, exeName), path.join(dir, 'bin', exeName)];
+    for (const candidate of candidates) {
+      const normalized = normalizeAsarPath(candidate);
       if (fs.existsSync(normalized)) {
-        cachedBundledFfprobe = normalized;
-        return cachedBundledFfprobe;
+        return normalized;
       }
     }
-  } catch {
-    // Optional dependency not installed
   }
-  cachedBundledFfprobe = null;
   return null;
 }
 
 export function resolveFfmpegBin(): string {
   const envPath = process.env.FFMPEG_PATH?.trim();
   if (envPath) return normalizeAsarPath(envPath);
-  return getBundledFfmpegFallback() ?? 'ffmpeg';
+  return findBundledBinary('ffmpeg') ?? 'ffmpeg';
 }
 
 export function resolveFfprobeBin(): string {
   const envPath = process.env.FFPROBE_PATH?.trim();
   if (envPath) return normalizeAsarPath(envPath);
-  return getBundledFfprobeFallback() ?? 'ffprobe';
+  return findBundledBinary('ffprobe') ?? 'ffprobe';
 }
 
 function getFfmpegThreadCount(): string {

@@ -37,7 +37,7 @@ import { disposeTransNetSession } from './transnetv2.js';
 
 function runFfmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('ffmpeg', args, {
+    const child = spawn(resolveFfmpegBin(), args, {
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
     });
@@ -106,9 +106,9 @@ describe('CutScope backend pipeline integration (FFmpeg + TransNetV2 ONNX + SQLi
       '-map',
       '[a]',
       '-c:v',
-      'libx264',
-      '-preset',
-      'ultrafast',
+      'mpeg4',
+      '-q:v',
+      '4',
       '-pix_fmt',
       'yuv420p',
       '-c:a',

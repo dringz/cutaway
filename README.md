@@ -17,7 +17,7 @@ A local desktop & web studio workbench for analyzing trailer editing structure, 
 
 - **Node.js 24+** (uses built-in `node:sqlite`)
 - **pnpm 9+**
-- **FFmpeg & FFprobe**: Bundled via `ffmpeg-static` / `ffprobe-static` (or override with `FFMPEG_PATH` / `FFPROBE_PATH` or system `PATH` with `libwebp` support)
+- **FFmpeg & FFprobe (LGPL)**: Run `pnpm setup:ffmpeg` to download & verify an LGPL shared build into `./data/ffmpeg/<platform>-<arch>/` (strictly no `--enable-gpl` / `--enable-nonfree`, with `libwebp` enabled), or override with `FFMPEG_PATH` / `FFPROBE_PATH` or system `PATH`.
 
 ## Quickstart
 
@@ -25,9 +25,10 @@ A local desktop & web studio workbench for analyzing trailer editing structure, 
 # 1. Install dependencies
 pnpm install
 
-# 2. Download & verify TransNetV2 ONNX model (~30 MB -> ./data/models/transnetv2.onnx)
+# 2. Download & verify LGPL FFmpeg/FFprobe + TransNetV2 ONNX model (SHA-256 verified)
+#    Or run individually: `pnpm setup:ffmpeg` and `pnpm setup:model`
 #    Supports HF_ENDPOINT override and automatic fallback to hf-mirror.com
-pnpm setup:model
+pnpm setup
 
 # 3. Start web development servers (Hono API on :3179 + Vite client on :5173)
 pnpm dev
@@ -94,4 +95,14 @@ The test suite includes unit tests for the shared analytics engine (`shared/anal
 - `server/` — Hono REST/SSE/Range server, `node:sqlite` DB, worker-backed FFmpeg/FFprobe pipeline, and TransNetV2 ONNX inference
 - `client/` — React 19 + Vite + Tailwind v4 + Radix UI studio workbench
 - `electron/` — Electron desktop main process, preload bridge, native titlebar/dialogs, and packaged server lifecycle
-- `scripts/` — CLI and build utilities (`setup-model.ts`, `generate-icons.mjs`, `electron-after-pack.mjs`)
+- `scripts/` — CLI and build utilities (`setup-ffmpeg.ts`, `setup-model.ts`, `generate-icons.mjs`, `electron-after-pack.mjs`)
+
+## License & Third-Party Notices
+
+Cutaway is released under the [MIT License](LICENSE).
+
+Packaged desktop distributions bundle unmodified third-party binaries and model weights for offline out-of-the-box use, each under its respective license (full texts included in [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt) and [`LICENSES/`](LICENSES/)):
+
+- **FFmpeg & FFprobe** — [LGPL-3.0-or-later](LICENSES/FFmpeg-LGPL-3.0.txt) (dynamically linked, strictly built without `--enable-gpl` or `--enable-nonfree`, invoked as standalone child processes). Corresponding FFmpeg source tarballs and exact build configurations are available on the [Releases page](https://github.com/dringz/cutaway/releases), [ffmpeg.org](https://ffmpeg.org/releases/), and [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (macOS LGPL CI script in `.github/workflows/build-ffmpeg-lgpl-macos.yml`). Users can replace the bundled binaries in `resources/bin/` or set `FFMPEG_PATH` / `FFPROBE_PATH`.
+- **ONNX Runtime (`onnxruntime-node`)** — [MIT License](LICENSES/ONNX-Runtime-MIT.txt) (`Copyright (c) Microsoft Corporation`, CPU execution provider only; proprietary `DirectML.dll` and `dxcompiler.dll` are pruned from packaged builds). See [`LICENSES/ONNX-Runtime-ThirdPartyNotices.txt`](LICENSES/ONNX-Runtime-ThirdPartyNotices.txt).
+- **TransNetV2 (`transnetv2.onnx`)** — [MIT License](LICENSES/TransNetV2-MIT.txt) (`Copyright (c) 2020 Tomáš Souček`, [`soCzech/TransNetV2`](https://github.com/soCzech/TransNetV2); ONNX conversion from [`elya5/transnetv2`](https://huggingface.co/elya5/transnetv2)).

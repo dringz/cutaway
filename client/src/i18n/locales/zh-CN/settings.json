@@ -275,6 +275,12 @@
     "githubRepo": "GitHub 仓库",
     "projectCredit": "A Dring Project",
     "copyright": "© 2026 Dring",
-    "license": "基于 MIT 开源协议发布"
+    "license": "基于 MIT 开源协议发布",
+    "thirdPartyTitle": "开源组件与许可声明",
+    "thirdPartyNote": "本应用使用基于 LGPLv3 协议的未修改 FFmpeg/FFprobe 可执行程序、Microsoft ONNX Runtime（MIT）与 Tomáš Souček 的 TransNetV2 模型（MIT）。完整许可文本见安装包内的 THIRD-PARTY-NOTICES.txt 与 LICENSES/ 目录。",
+    "ffmpegSourceLink": "FFmpeg 源码与构建说明",
+    "ffmpegNotice": "LGPLv3 · 动态链接的独立子进程可执行程序",
+    "onnxNotice": "MIT 协议 · Microsoft Corporation（仅 CPU 推理）",
+    "transnetNotice": "MIT 协议 · Tomáš Souček（soCzech/TransNetV2）"
   }
 }

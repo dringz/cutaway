@@ -1975,7 +1975,64 @@ export function SettingsPage(): React.JSX.Element {
             </a>
           </div>
 
-          {/* Card 2: Ceremonial Typographic Attribution & License */}
+          {/* Card 2: Open Source Components & Third-Party Notices */}
+          <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface-2/45">
+            <div className="px-5 py-3">
+              <h3 className="text-[12px] font-semibold tracking-wide text-fg-3">
+                {t('settings:about.thirdPartyTitle')}
+              </h3>
+            </div>
+            <a
+              href={`${GITHUB_REPO_URL}/releases`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-surface-3/50 cursor-pointer focus-visible:outline-none focus-visible:bg-surface-3/60"
+            >
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-fg-1">FFmpeg &amp; FFprobe</div>
+                <div className="mt-0.5 text-[11.5px] text-fg-3">
+                  {t('settings:about.ffmpegNotice')}
+                </div>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-fg-2">
+                <span>{t('settings:about.ffmpegSourceLink')}</span>
+                <ExternalLink className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
+              </span>
+            </a>
+            <a
+              href="https://github.com/microsoft/onnxruntime"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-surface-3/50 cursor-pointer focus-visible:outline-none focus-visible:bg-surface-3/60"
+            >
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-fg-1">ONNX Runtime</div>
+                <div className="mt-0.5 text-[11.5px] text-fg-3">
+                  {t('settings:about.onnxNotice')}
+                </div>
+              </div>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+            </a>
+            <a
+              href="https://github.com/soCzech/TransNetV2"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-surface-3/50 cursor-pointer focus-visible:outline-none focus-visible:bg-surface-3/60"
+            >
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-fg-1">TransNetV2</div>
+                <div className="mt-0.5 text-[11.5px] text-fg-3">
+                  {t('settings:about.transnetNotice')}
+                </div>
+              </div>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+            </a>
+            <div className="bg-surface-1/40 px-5 py-2.5 text-[11.5px] leading-relaxed text-fg-3">
+              {t('settings:about.thirdPartyNote')}
+            </div>
+          </div>
+
+          {/* Card 3: Ceremonial Typographic Attribution & License */}
           <div className="flex flex-col items-center rounded-lg border border-line bg-surface-2/45 px-6 py-7 text-center">
             <div className="text-[11px] font-semibold tracking-[0.26em] text-fg-2 uppercase">
               {t('settings:about.projectCredit')}

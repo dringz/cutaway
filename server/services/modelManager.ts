@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -11,6 +12,7 @@ const MIN_MODEL_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB sanity threshold
 const FALLBACK_ESTIMATED_SIZE = 30 * 1024 * 1024; // ~30 MB when content-length missing
 const CONNECT_TIMEOUT_MS = 30_000;
 const STALL_TIMEOUT_MS = 30_000;
+const DEFAULT_MODEL_SHA256 = 'c4d54a682bace32f25136ef83ca2c9d403e8f8193775efeb995172a0d95a8e0c';
 
 export type ModelProgressCallback = (progress: number, message: string) => void;
 
@@ -144,9 +146,11 @@ async function downloadFromUrl(url: string, tmpPath: string, label: string): Pro
     const webStream = response.body as unknown as WebReadableStream<Uint8Array>;
     const nodeReadable = Readable.fromWeb(webStream);
 
+    const hash = crypto.createHash('sha256');
     resetStallTimer();
     nodeReadable.on('data', (chunk: Buffer) => {
       resetStallTimer();
+      hash.update(chunk);
       downloadedBytes += chunk.length;
       const pct =
         totalBytes > 0
@@ -174,6 +178,18 @@ async function downloadFromUrl(url: string, tmpPath: string, label: string): Pro
       throw new Error(
         `Downloaded model file is too small (${stat.size} bytes, expected > ${MIN_MODEL_SIZE_BYTES} bytes)`,
       );
+    }
+
+    const expectedSha256 = (process.env.TRANSNETV2_MODEL_SHA256 ?? DEFAULT_MODEL_SHA256)
+      .trim()
+      .toLowerCase();
+    if (expectedSha256 && expectedSha256 !== 'skip') {
+      const actualSha256 = hash.digest('hex');
+      if (actualSha256 !== expectedSha256) {
+        throw new Error(
+          `Downloaded model SHA-256 mismatch (got ${actualSha256}, expected ${expectedSha256})`,
+        );
+      }
     }
   } catch (err) {
     if (connectTimer) clearTimeout(connectTimer);
