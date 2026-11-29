@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new feature, workflow improvement, or export format
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: Describe the editing / trailer analysis workflow you are trying to solve.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you like Cutaway to handle this?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context or references (optional)
+      description: Add mockups, reference NLE behaviors, or example formats.

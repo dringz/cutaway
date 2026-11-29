@@ -5,6 +5,24 @@
   "description": "Neural cut analysis & timeline visualizer for trailers.",
   "author": "Dring",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dringz/cutaway.git"
+  },
+  "bugs": {
+    "url": "https://github.com/dringz/cutaway/issues"
+  },
+  "keywords": [
+    "video-analysis",
+    "trailer",
+    "shot-detection",
+    "transnetv2",
+    "onnx",
+    "ffmpeg",
+    "electron",
+    "timeline",
+    "editing"
+  ],
   "main": "dist/electron/main.js",
   "private": true,
   "type": "module",

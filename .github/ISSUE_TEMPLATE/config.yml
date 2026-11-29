@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases & Downloads
+    url: https://github.com/dringz/cutaway/releases
+    about: Download pre-built desktop packages and inspect release notes.
