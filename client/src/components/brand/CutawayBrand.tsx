@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Dring
+ *
+ * The React component wrapper code in this file is licensed under the MIT License.
+ * However, the Cutaway logo mark, wordmark SVG path artwork, and app icon referenced
+ * herein are NOT licensed under the MIT License (All Rights Reserved).
+ * Modified forks and derivative distributions must replace these brand assets.
+ * See TRADEMARKS.md in the repository root for details.
+ */
+
 import * as React from 'react';
 import appIconUrl from '@/assets/brand/cutaway-app-icon.png';
 

@@ -19,6 +19,8 @@ asarUnpack:
 extraFiles:
   - from: LICENSE
     to: LICENSE
+  - from: TRADEMARKS.md
+    to: TRADEMARKS.md
   - from: THIRD-PARTY-NOTICES.txt
     to: THIRD-PARTY-NOTICES.txt
   - from: LICENSES

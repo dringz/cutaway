@@ -127,9 +127,11 @@ pnpm test
 
 </details>
 
-## 开源协议与第三方组件声明
+## 开源协议、品牌声明与第三方组件
 
-Cutaway 采用 [MIT License](./LICENSE) 开源发布。
+Cutaway 的源代码采用 [MIT License](./LICENSE) 开源发布。
+
+**Cutaway** 名称、Logo、字标、应用图标及相关品牌视觉资产**不包含在 MIT 开源授权范围内**，保留所有权利（`Copyright © 2026 Dring`）。欢迎基于源码进行 Fork、修改或二次分发，但分发修改版或衍生产品时必须替换为自有名称与图标。完整规则请参阅 [`TRADEMARKS.md`](./TRADEMARKS.md)。
 
 桌面分发包为实现离线开箱即用，内置了未经修改的第三方二进制程序与模型权重，各组件遵循其各自开源协议（完整文本见 [`THIRD-PARTY-NOTICES.txt`](./THIRD-PARTY-NOTICES.txt) 与 [`LICENSES/`](./LICENSES/)）：
 

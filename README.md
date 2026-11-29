@@ -127,9 +127,11 @@ pnpm test
 
 </details>
 
-## License & Third-Party Notices
+## License, Trademarks & Third-Party Notices
 
-Cutaway is released under the [MIT License](./LICENSE).
+Cutaway's source code is released under the [MIT License](./LICENSE).
+
+The **Cutaway** name, logo, wordmark, app icons, and related brand assets are **excluded from the MIT License** and remain **All Rights Reserved** (`Copyright © 2026 Dring`). If you fork, modify, or redistribute the software, you must replace the Cutaway name and brand icons with your own. See [`TRADEMARKS.md`](./TRADEMARKS.md) for details.
 
 Packaged desktop distributions bundle unmodified third-party binaries and model weights for offline use under their respective licenses (full texts in [`THIRD-PARTY-NOTICES.txt`](./THIRD-PARTY-NOTICES.txt) and [`LICENSES/`](./LICENSES/)):
 
