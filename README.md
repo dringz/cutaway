@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/dringz/cutaway/releases">
+  <a href="https://dring.dev/cutaway/">
     <img src="./client/src/assets/brand/cutaway-app-icon.png" width="84" height="84" alt="Cutaway app icon" />
   </a>
 </p>
@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://dring.dev/cutaway/"><strong>Website</strong></a> ·
   <a href="#download"><strong>Download</strong></a> ·
   <a href="#what-you-can-do">What you can do</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
@@ -36,7 +37,7 @@ Drop in a movie trailer, game teaser, or short film, and Cutaway maps every cut,
 
 ## Download
 
-Ready-to-run desktop apps are available on [GitHub Releases](https://github.com/dringz/cutaway/releases) — download, open, and start analyzing offline right away.
+Ready-to-run desktop apps are available on the [Cutaway Website](https://dring.dev/cutaway/) and [GitHub Releases](https://github.com/dringz/cutaway/releases) — download, open, and start analyzing offline right away.
 
 | Platform | Package | Status |
 | --- | --- | --- |

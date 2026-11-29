@@ -5,6 +5,7 @@
   "description": "Neural cut analysis & timeline visualizer for trailers.",
   "author": "Dring",
   "license": "MIT",
+  "homepage": "https://dring.dev/cutaway/",
   "repository": {
     "type": "git",
     "url": "https://github.com/dringz/cutaway.git"

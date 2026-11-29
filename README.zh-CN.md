@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://github.com/dringz/cutaway/releases">
+  <a href="https://dring.dev/cutaway/zh/">
     <img src="./client/src/assets/brand/cutaway-app-icon.png" width="84" height="84" alt="Cutaway 应用图标" />
   </a>
 </p>
@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://dring.dev/cutaway/zh/"><strong>官网</strong></a> ·
   <a href="#下载安装"><strong>下载安装</strong></a> ·
   <a href="#你能用它做什么">你能用它做什么</a> ·
   <a href="#常用快捷键">快捷键</a> ·
@@ -36,7 +37,7 @@
 
 ## 下载安装
 
-前往 [GitHub Releases](https://github.com/dringz/cutaway/releases) 下载对应平台的桌面安装包，下载即用，无需配置环境，离线也可直接运行。
+前往 [Cutaway 官网](https://dring.dev/cutaway/zh/) 或 [GitHub Releases](https://github.com/dringz/cutaway/releases) 下载对应平台的桌面安装包，下载即用，无需配置环境，离线也可直接运行。
 
 | 平台 | 安装包 | 状态 |
 | --- | --- | --- |
