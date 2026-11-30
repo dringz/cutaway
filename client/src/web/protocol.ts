@@ -22,8 +22,9 @@ export class EngineError extends Error {
   }
 }
 
-export type WorkerRequest = BrowserAnalysisRequest & { manifestUrl: string };
+export type WorkerRequest = BrowserAnalysisRequest & { manifestUrl: string; singleThread?: boolean };
 export type WorkerResponse =
+  | { type: 'starting-thread-pool' }
   | { type: 'progress'; event: AnalysisJobEvent; previewCover?: Blob }
   | { type: 'done'; result: BrowserAnalysisResult }
   | { type: 'error'; code: EngineErrorCode; message: string };

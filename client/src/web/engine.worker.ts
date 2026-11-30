@@ -10,7 +10,7 @@ function send(response: WorkerResponse) {
   self.postMessage(response);
 }
 
-async function analyze({ file, title, jobId, analysisId, manifestUrl }: WorkerRequest): Promise<BrowserAnalysisResult> {
+async function analyze({ file, title, jobId, analysisId, manifestUrl, singleThread = false }: WorkerRequest): Promise<BrowserAnalysisResult> {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined' ||
       typeof DecompressionStream === 'undefined' || !crypto.subtle || typeof WebAssembly === 'undefined') {
     throw new EngineError('UNSUPPORTED_BROWSER', 'Analysis requires WebCodecs, WebAssembly, worker canvas, and gzip decompression.');
@@ -60,7 +60,11 @@ async function analyze({ file, title, jobId, analysisId, manifestUrl }: WorkerRe
     const { cover, coverTimestampSec } = await createCover(video, duration);
     emit('probing', 4, undefined, cover);
     emit('model', 5, { pct: 0 });
-    session = await loadModel(manifestUrl, (pct) => emit('model', 5 + pct * 0.05, { pct }));
+    session = await loadModel(
+      manifestUrl, singleThread,
+      (pct) => emit('model', 5 + pct * 0.05, { pct }),
+      () => send({ type: 'starting-thread-pool' }),
+    );
     const model = session;
     const totalFrames = stats.packetCount;
     emit('decoding', 10, { pct: 0, frames: 0 });

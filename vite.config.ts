@@ -56,6 +56,10 @@ export default defineConfig(({ command, mode }) => {
     },
     server: {
       port: standalone ? 5174 : 5173,
+      headers: standalone ? {
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+      } : undefined,
       proxy: standalone ? undefined : { '/api': { target: 'http://127.0.0.1:3179', changeOrigin: true } },
     },
   };

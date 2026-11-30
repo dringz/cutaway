@@ -70,17 +70,30 @@ async function readModel(manifest: EngineManifest, url: string, progress: (pct: 
   return bytes;
 }
 
-export async function loadModel(manifestUrl: string, progress: (pct: number) => void) {
+export async function loadModel(
+  manifestUrl: string,
+  singleThread: boolean,
+  progress: (pct: number) => void,
+  onStartingThreadPool: () => void,
+) {
   try {
     const manifest: EngineManifest = await (await fetchAsset(manifestUrl)).json();
     const bytes = await readModel(manifest, manifestUrl, progress);
     progress(85);
-    ort.env.wasm.numThreads = 1;
+    const canUseThreads = !singleThread && globalThis.crossOriginIsolated &&
+      typeof SharedArrayBuffer !== 'undefined' && typeof Worker !== 'undefined';
+    const threads = canUseThreads ? Math.min(4, Math.ceil((navigator.hardwareConcurrency || 1) / 2)) : 1;
+    ort.env.wasm.numThreads = threads;
     ort.env.wasm.proxy = false;
     ort.env.wasm.wasmPaths = {
       wasm: assetUrl(manifestUrl, manifest.ort.wasm),
       mjs: assetUrl(manifestUrl, manifest.ort.mjs),
     };
+    if (threads > 1) {
+      // Some hosts allow shared memory but block a nested worker from starting.
+      ort.env.wasm.initTimeout = 30_000;
+      onStartingThreadPool();
+    }
     const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] });
     progress(100);
     return session;

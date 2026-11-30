@@ -29,6 +29,10 @@ const server = createServer(async (req, res) => {
     return;
   }
   const nested = route.startsWith(prefix);
+  if (nested) {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+  }
   const relative = route.slice(nested ? prefix.length : 1) || 'index.html';
   const base = nested ? privateOutput : output;
   const file = path.resolve(base, relative);
@@ -162,6 +166,7 @@ try {
     let page = await context.newPage();
     page.setDefaultTimeout(15000);
     await openEntry(page, origin + mount);
+    assert.equal(await page.evaluate(() => crossOriginIsolated), mount === prefix);
     const info = await about(page);
     await info.getByText('Ready offline', { exact: true }).waitFor();
     const link = info.getByRole('link', { name: 'Download the desktop app' });
@@ -182,6 +187,10 @@ try {
       await context.setOffline(true);
       await page.reload();
       await page.getByRole('button', { name: 'Open video', exact: true }).waitFor();
+      await context.setOffline(false);
+      await analyze(page, silent);
+      await page.waitForFunction(() => document.title.includes('offline-silent') && !document.title.startsWith('('), undefined, { timeout: 90000 });
+      assert.ok((await exportedShots(page)).analysis.totalFrames > 0);
     } else {
       await analyze(page, fixture);
       await page.waitForFunction(() => document.title.includes('synthetic-cuts') && !document.title.startsWith('('), undefined, { timeout: 180000 });
