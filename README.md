@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://dring.dev/cutaway/"><strong>Website</strong></a> ·
   <a href="#download"><strong>Download</strong></a> ·
+  <a href="https://dring.dev/cutaway/web/">Web Preview</a> ·
   <a href="#what-you-can-do">What you can do</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#build-from-source">Build from Source</a> ·
@@ -44,6 +45,8 @@ Ready-to-run desktop apps are available on the [Cutaway Website](https://dring.d
 | **Windows (x64)** | Installer (`.exe`) & Portable (`.exe`) | Available |
 | **macOS (Apple Silicon)** | `.dmg` & `.zip` | Available |
 | **Linux (x64)** | `.AppImage` & `.deb` | Build from source |
+
+Want a quick look before downloading? Try the [Web Preview](https://dring.dev/cutaway/web/) in desktop Chrome or Edge — it still runs locally in your browser with no uploads, though the desktop app is faster and supports more formats.
 
 > [!NOTE]
 > **First-launch security warning**
@@ -115,7 +118,7 @@ pnpm test
 
 #### Static browser build
 
-Cutaway can also be built as a standalone static web app that runs entirely in the browser (desktop Chrome or Edge, H.264 MP4 with optional AAC audio):
+Cutaway can also be built as a standalone static web app (live preview at [dring.dev/cutaway/web](https://dring.dev/cutaway/web/)) that runs entirely in the browser (desktop Chrome or Edge, H.264 MP4 with optional AAC audio):
 
 ```bash
 # Develop or build static bundle into web-dist/

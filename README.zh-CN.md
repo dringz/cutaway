@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://dring.dev/cutaway/zh/"><strong>官网</strong></a> ·
   <a href="#下载安装"><strong>下载安装</strong></a> ·
+  <a href="https://dring.dev/cutaway/web/">在线试用</a> ·
   <a href="#你能用它做什么">你能用它做什么</a> ·
   <a href="#常用快捷键">快捷键</a> ·
   <a href="#从源码构建">从源码构建</a> ·
@@ -44,6 +45,8 @@
 | **Windows (x64)** | 安装版（`.exe`）与便携版（`.exe`） | 已提供 |
 | **macOS (Apple Silicon)** | `.dmg` 与 `.zip` | 已提供 |
 | **Linux (x64)** | `.AppImage` 与 `.deb` | 可从源码构建 |
+
+想先快速体验再决定下载？可以直接打开 [网页试用版](https://dring.dev/cutaway/web/)（支持桌面端 Chrome / Edge）——同样在浏览器本地运行、无需上传视频，不过性能与格式支持不如桌面端，日常使用仍推荐下载安装。
 
 > [!NOTE]
 > **首次运行时的系统安全提示**
@@ -115,7 +118,7 @@ pnpm test
 
 #### 纯静态浏览器版
 
-Cutaway 也支持构建为纯静态 Web 应用，直接在桌面版 Chrome 或 Edge 浏览器内离线分析（支持 H.264 MP4 与可选 AAC 音轨）：
+Cutaway 也支持构建为纯静态 Web 应用（官方在线托管见 [dring.dev/cutaway/web](https://dring.dev/cutaway/web/)），直接在桌面版 Chrome 或 Edge 浏览器内离线分析（支持 H.264 MP4 与可选 AAC 音轨）：
 
 ```bash
 # 本地开发或构建静态产物至 web-dist/
