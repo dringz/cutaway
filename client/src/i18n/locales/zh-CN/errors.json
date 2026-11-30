@@ -14,5 +14,15 @@
   "UPLOAD_FAILED": "视频上传失败。",
   "FFMPEG_MISSING": "需要 FFmpeg，但系统中未检测到。",
   "NETWORK_ERROR": "网络连接失败，请检查本地服务是否正在运行。",
-  "UNKNOWN": "发生未知错误。"
+  "UNKNOWN": "发生未知错误。",
+  "WEB_UNSUPPORTED_CODEC": "当前浏览器无法解码该视频或音频格式。可选择 H.264 视频、AAC 音轨的 MP4。",
+  "WEB_STORAGE_UNAVAILABLE": "浏览器存储不可用。请允许站点使用存储后重试。",
+  "WEB_STORAGE_QUOTA": "浏览器存储空间不足。",
+  "WEB_RELINK_MISMATCH": "所选文件与原片不匹配。",
+  "WEB_HANDLE_PERMISSION": "访问原片需要你的授权。",
+  "WEB_JOB_INTERRUPTED": "上次分析已中断。请重新选择文件后重试。",
+  "WEB_PATH_UNSUPPORTED": "请使用浏览器文件选择器选择原片。",
+  "ENGINE_UNAVAILABLE": "分析引擎加载失败。请检查网络连接后重试。",
+  "UNSUPPORTED_BROWSER": "本地分析需要桌面 Chrome 或 Edge，并启用 WebCodecs 和浏览器存储。",
+  "ANALYSIS_FAILED": "无法分析此视频。请确认文件完整后重试。"
 }

@@ -1,3 +1,4 @@
+import { isStaticWeb } from '@/lib/runtime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Film } from 'lucide-react';
@@ -82,10 +83,26 @@ export function App(): React.JSX.Element {
       });
 
     const disconnectJobs = useJobsStore.getState().initJobs();
+    let libraryRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+    const syncBrowserLibrary = () => {
+      clearTimeout(libraryRefreshTimer);
+      libraryRefreshTimer = setTimeout(() => {
+        void useAnalysisStore.getState().refreshBrowserLibrary().catch(() => undefined);
+      }, 100);
+    };
+    if (isStaticWeb) {
+      window.addEventListener('cutaway-library-change', syncBrowserLibrary);
+      window.addEventListener('focus', syncBrowserLibrary);
+    }
 
     return () => {
       cancelled = true;
       disconnectJobs();
+      if (isStaticWeb) {
+        clearTimeout(libraryRefreshTimer);
+        window.removeEventListener('cutaway-library-change', syncBrowserLibrary);
+        window.removeEventListener('focus', syncBrowserLibrary);
+      }
     };
   }, []);
 
@@ -140,7 +157,8 @@ export function App(): React.JSX.Element {
     const videoFiles = Array.from(e.dataTransfer.files).filter(isVideoFile);
     if (videoFiles.length === 0) return;
     e.preventDefault();
-    useJobsStore.getState().enqueueUploadFiles(videoFiles);
+    if (isStaticWeb) useUIStore.getState().openImport('upload', videoFiles);
+    else useJobsStore.getState().enqueueUploadFiles(videoFiles);
   };
 
   return (
@@ -167,10 +185,10 @@ export function App(): React.JSX.Element {
               className="inline-flex items-center gap-2.5 rounded-md border border-line-strong bg-menu-bg/95 px-3.5 py-2 text-[12.5px] font-medium text-fg-1 shadow-[0_6px_20px_rgba(0,0,0,0.14)] backdrop-blur-md cs-menu-motion"
             >
               <Film className="h-4 w-4 shrink-0 text-accent" strokeWidth={1.75} />
-              <span className="whitespace-nowrap">{t('import:dropOverlayTitle')}</span>
+              <span className="whitespace-nowrap">{isStaticWeb ? t('common:web.dropToImport') : t('import:dropOverlayTitle')}</span>
               <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-line-strong" />
               <span className="whitespace-nowrap font-mono text-[11px] font-normal tracking-wide text-fg-3">
-                {t('common:dropFormats')}
+                {isStaticWeb ? t('common:web.formats') : t('common:dropFormats')}
               </span>
             </div>
           </div>

@@ -226,7 +226,7 @@ export function LibraryGrid({
                         className="inline-flex h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-black/60"
                       />
                     )}
-                    {item.sourceType === 'local-path' && (
+                    {item.sourceType !== 'upload' && (
                       <span
                         aria-label={t('library:card.localSource')}
                         className="inline-flex h-5 w-5 items-center justify-center rounded-sm bg-black/62 text-white/90 backdrop-blur-[2px]"

@@ -59,7 +59,8 @@ export function formatJobStatusLine(job: JobItem, t: JobsTFunction): string {
   }
 
   if (job.stage === 'done') {
-    return t('jobs:stage.done');
+    return job.warningCode === 'WEB_ORIGINAL_COPY_QUOTA'
+      ? t('jobs:originalCopyQuota') : t('jobs:stage.done');
   }
 
   const stageLabel = t(`jobs:stage.${job.stage}`);
@@ -303,13 +304,16 @@ export const JobListItem = React.memo(function JobListItem({
           </div>
 
           <div
+            title={job.warningCode ? statusLine : undefined}
             className={cn(
               'mt-0.5 truncate text-[12px] tabular-nums leading-snug',
               job.stage === 'error'
                 ? 'text-cut'
-                : job.stage === 'done'
-                  ? 'text-success'
-                  : 'text-fg-2',
+                : job.warningCode
+                  ? 'text-warning'
+                  : job.stage === 'done'
+                    ? 'text-success'
+                    : 'text-fg-2',
             )}
           >
             {statusLine}

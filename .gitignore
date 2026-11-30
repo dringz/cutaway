@@ -9,3 +9,6 @@ data/
 .DS_Store
 Thumbs.db
 *.log
+web-dist/
+web-assets-tmp/
+.playwright-cli/

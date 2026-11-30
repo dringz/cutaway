@@ -7,6 +7,8 @@ const rootDir = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   resolve: {
     alias: {
+      '@cutaway/browser': path.resolve(rootDir, 'client/src/lib/nativeFeatures.ts'),
+      '@cutaway/runtime': path.resolve(rootDir, 'client/src/lib/httpApi.ts'),
       '@': path.resolve(rootDir, 'client/src'),
       '@shared': path.resolve(rootDir, 'shared'),
     },

@@ -1,3 +1,5 @@
+import { browserFeatures } from '@cutaway/browser';
+import { isStaticWeb } from '@/lib/runtime';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/i18n';
@@ -16,6 +18,10 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { App } from '@/App';
 import '@/styles/globals.css';
+
+if (isStaticWeb) {
+  void browserFeatures.offline.initializeOffline().catch(() => {});
+}
 
 // Sync persisted language, density, theme, fonts, zoom & cursor pref to DOM/i18next before initial render
 const initialPrefs = usePrefsStore.getState();

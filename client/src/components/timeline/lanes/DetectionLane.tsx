@@ -13,6 +13,7 @@ import { getSafeCanvasDpr, readCssToken } from '../lanePresets';
 
 export interface DetectionLaneProps {
   predictions: readonly number[];
+  frameTimesSec?: readonly number[];
   threshold: number;
   trackWidth: number;
   height: number;
@@ -34,6 +35,7 @@ const PAD_BOTTOM = 4;
 
 export const DetectionLane = React.memo(function DetectionLane({
   predictions,
+  frameTimesSec,
   threshold,
   trackWidth,
   height,
@@ -116,6 +118,7 @@ export const DetectionLane = React.memo(function DetectionLane({
     const binX = new Float32Array(binCount);
     const binProb = new Float32Array(binCount);
 
+    const duration = frameTimesSec?.[total];
     for (let b = 0; b < binCount; b += 1) {
       const startIdx = Math.floor((b / binCount) * total);
       const endIdx = Math.max(startIdx + 1, Math.floor(((b + 1) / binCount) * total));
@@ -124,7 +127,10 @@ export const DetectionLane = React.memo(function DetectionLane({
         const v = predictions[i];
         if (v > peak) peak = v;
       }
-      binX[b] = ((b + 0.5) / binCount) * trackWidth;
+      const position = frameTimesSec && duration
+        ? (frameTimesSec[startIdx] + frameTimesSec[Math.min(endIdx, total)]) / (2 * duration)
+        : (b + 0.5) / binCount;
+      binX[b] = position * trackWidth;
       binProb[b] = Math.max(0, Math.min(1, peak));
     }
 
@@ -161,7 +167,7 @@ export const DetectionLane = React.memo(function DetectionLane({
     }
     ctx.stroke();
     ctx.restore();
-  }, [predictions, threshold, trackWidth, height, plotHeight, baseY, theme]);
+  }, [predictions, frameTimesSec, threshold, trackWidth, height, plotHeight, baseY, theme]);
 
   const handleThresholdPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {

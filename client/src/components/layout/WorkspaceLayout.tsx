@@ -1,3 +1,4 @@
+import { isStaticWeb } from '@/lib/runtime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -25,6 +26,7 @@ import { StoryboardGrid } from '@/components/StoryboardGrid';
 import { TimelineDeck } from '@/components/TimelineDeck';
 import { JobProgressView } from '@/components/jobs/JobProgressView';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 function WorkspaceSkeleton(): React.JSX.Element {
   return (
@@ -56,8 +58,8 @@ function EmptyWorkspace(): React.JSX.Element {
   const triggerModelDownload = useAnalysisStore((s) => s.triggerModelDownload);
   const openImport = useUIStore((s) => s.openImport);
 
-  const showFfmpegWarning = ffmpegOk === false;
-  const showModelWarning = modelStatus !== null && !modelStatus.ready;
+  const showFfmpegWarning = !isStaticWeb && ffmpegOk === false;
+  const showModelWarning = !isStaticWeb && modelStatus !== null && !modelStatus.ready;
   const downloadPct = Math.round(modelStatus?.progress ?? 0);
 
   return (
@@ -97,16 +99,16 @@ function EmptyWorkspace(): React.JSX.Element {
               onClick={() => openImport('upload')}
             >
               <Upload className="h-4 w-4" strokeWidth={1.75} />
-              <span>{t('import:uploadTab')}</span>
+              <span>{isStaticWeb ? t('common:web.choose') : t('import:uploadTab')}</span>
             </Button>
-            <Button
+            {!isStaticWeb && <Button
               variant="outline"
               size="md"
               onClick={() => openImport('local-path')}
             >
               <HardDrive className="h-4 w-4" strokeWidth={1.75} />
               <span>{t('import:localPathTab')}</span>
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -153,6 +155,9 @@ function EmptyWorkspace(): React.JSX.Element {
 }
 
 export function WorkspaceLayout(): React.JSX.Element {
+  const { t } = useTranslation(['common', 'errors', 'menu']);
+  const frameExportFailed = useUIStore((s) => s.frameExportFailed);
+  const setFrameExportFailed = useUIStore((s) => s.setFrameExportFailed);
   const analysis = useAnalysisStore((s) => s.analysis);
   const summaries = useAnalysisStore((s) => s.summaries);
   const libraryLoading = useAnalysisStore((s) => s.libraryLoading);
@@ -292,6 +297,19 @@ export function WorkspaceLayout(): React.JSX.Element {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-app">
       <TopBar />
+      <Dialog open={frameExportFailed} onOpenChange={setFrameExportFailed}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('menu:context.saveCurrentFrame')}</DialogTitle>
+            <DialogDescription>{t('errors:FRAME_EXTRACT_FAILED')}</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 flex justify-end">
+            <Button variant="primary" size="md" onClick={() => setFrameExportFailed(false)}>
+              {t('common:close')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <ActivityRail />

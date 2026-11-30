@@ -1,3 +1,4 @@
+import { frameAtTime } from '@shared/analytics';
 import { create } from 'zustand';
 import type { ShotSegment } from '@shared/types';
 
@@ -46,7 +47,7 @@ export interface PlaybackStore {
   play: () => void;
   pause: () => void;
   togglePlay: () => void;
-  stepFrame: (delta: number, fps: number, duration: number) => void;
+  stepFrame: (delta: number, fps: number, duration: number, times?: readonly number[]) => void;
   jumpCut: (dir: -1 | 1, shots: ShotSegment[]) => void;
   toggleLoop: () => void;
   setLoopActiveShot: (loop: boolean) => void;
@@ -150,10 +151,13 @@ export const usePlaybackStore = create<PlaybackStore>((set, get) => {
       }
     },
 
-    stepFrame: (delta, fps, duration) => {
+    stepFrame: (delta, fps, duration, times) => {
       if (!Number.isFinite(fps) || fps <= 0) return;
       get().pause();
-      const target = get().currentTime + delta / fps;
+      const current = get().currentTime;
+      const target = times?.length
+        ? times[Math.min(times.length - 1, Math.max(0, frameAtTime(current, fps, times) + delta))]
+        : current + delta / fps;
       get().seek(target, { duration });
     },
 

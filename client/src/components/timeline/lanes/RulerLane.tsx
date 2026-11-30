@@ -8,6 +8,7 @@ import type { RulerTicks } from '../useTimelineGeometry';
 export interface RulerLaneProps {
   trackWidth: number;
   safeDuration: number;
+  frameTimesSec?: readonly number[];
   safeFps: number;
   rulerTicks: RulerTicks;
   manualCutFrames: readonly number[];
@@ -20,6 +21,7 @@ export interface RulerLaneProps {
 export const RulerLane = React.memo(function RulerLane({
   trackWidth,
   safeDuration,
+  frameTimesSec,
   safeFps,
   rulerTicks,
   manualCutFrames,
@@ -73,7 +75,7 @@ export const RulerLane = React.memo(function RulerLane({
 
       {/* Manual cut triangular markers along ruler bottom edge */}
       {manualCutFrames.map((frame) => {
-        const cutSec = frame / safeFps;
+        const cutSec = frameTimesSec?.[frame] ?? frame / safeFps;
         const x = (Math.max(0, Math.min(safeDuration, cutSec)) / safeDuration) * trackWidth;
         const markerLabel = `${t('timeline:manualCut')} · ${formatTimecode(cutSec, safeFps)}`;
         return (

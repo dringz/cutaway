@@ -6,6 +6,7 @@ import {
   computePacingCurve,
   computeShotMetrics,
   extractAutoCutFrames,
+  frameAtTime,
   formatDuration,
   formatTimecode,
 } from './analytics.js';
@@ -44,6 +45,14 @@ describe('extractAutoCutFrames', () => {
 });
 
 describe('buildShots', () => {
+  it('uses presentation timestamps for variable-rate shot boundaries and seeking', () => {
+    const times = [0, 0.05, 0.15, 0.4, 0.6];
+    const shots = buildShots(4, 10, [0, 0, 0.95, 0], { ...DEFAULT_CUT_CONFIG, minShotSec: 0 }, EMPTY_MANUAL_EDITS, times);
+    expect(shots.map(shot => [shot.startSec, shot.endSec])).toEqual([[0, 0.15], [0.15, 0.6]]);
+    expect([0, 0.149, 0.15, 0.399, 0.4, 0.6].map(time => frameAtTime(time, 10, times))).toEqual([0, 1, 2, 2, 3, 3]);
+    expect(frameAtTime(0.19, 10)).toBe(2);
+  });
+
   it('returns empty array for invalid frame count or fps', () => {
     expect(buildShots(0, 30, [])).toEqual([]);
     expect(buildShots(-10, 30, [])).toEqual([]);

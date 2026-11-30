@@ -1,3 +1,4 @@
+import { isStaticWeb } from '@/lib/runtime';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import {
@@ -603,7 +604,7 @@ export const usePrefsStore = create<PrefsStore>()(
       },
     }),
     {
-      name: PREFS_STORAGE_KEY,
+      name: isStaticWeb ? 'cutaway.web.prefs.v1' : PREFS_STORAGE_KEY,
       storage: createJSONStorage(getSafeStorage),
       partialize: (state): PrefsData => ({
         language: state.language,

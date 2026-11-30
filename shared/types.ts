@@ -116,7 +116,7 @@ export interface AnalysisSummary {
   id: string;
   title: string;
   groupId: string | null;
-  sourceType: AnalysisSourceType;
+  sourceType: AnalysisSourceType | 'browser-file';
   storageDir?: string | null;
   durationSec: number;
   fps: number;
@@ -141,6 +141,8 @@ export interface StructureSegment {
 
 export type AnalysisDetail = AnalysisSummary & {
   videoPath: string;
+  /** Frame presentation boundaries, including the end time, for timestamped media. */
+  frameTimesSec?: number[];
   predictions: number[];
   config: CutDetectionConfig;
   manualEdits: ManualCutEdits;
@@ -175,6 +177,7 @@ export interface AnalysisJobEvent {
   analysisId?: string;
   error?: string;
   errorCode?: string;
+  warningCode?: 'WEB_ORIGINAL_COPY_QUOTA';
   createdAt?: string;
   updatedAt?: string;
   preview?: AnalysisJobPreview;

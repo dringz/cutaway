@@ -113,6 +113,24 @@ pnpm test
 <details>
 <summary><strong>进阶配置与项目结构</strong></summary>
 
+#### 纯静态浏览器版
+
+Cutaway 也支持构建为纯静态 Web 应用，直接在桌面版 Chrome 或 Edge 浏览器内离线分析（支持 H.264 MP4 与可选 AAC 音轨）：
+
+```bash
+# 本地开发或构建静态产物至 web-dist/
+pnpm dev:web-static
+pnpm build:web-static
+
+# 本机预览、产物校验与浏览器端到端测试
+pnpm exec vite preview --mode web-static
+node scripts/web-static.mjs check
+pnpm test:web-static chrome   # 或 msedge（需安装支持 libx264 的 FFmpeg）
+```
+
+- **纯本地处理与存储** — 首次分析时按需加载切点检测模型与 WASM 引擎并离线缓存。分析数据保存在 IndexedDB，派生图片保存在 OPFS；默认仅引用原片，也可选择在浏览器内保留离线副本。
+- **静态托管说明** — 可将 `web-dist/` 整体部署在站点根目录或子目录（需通过 HTTPS 访问并包含 `licenses/` 目录）。为 JS 和 WASM 配置标准 MIME（`.wasm` 使用 `application/wasm`），模型压缩包按原字节直出（不额外启用 HTTP `gzip` 编码），对 `index.html`、`sw.js` 与 `engine/manifest.json` 启用重新验证，带哈希的静态资源可长期不可变缓存。
+
 #### 环境变量
 - `HF_ENDPOINT` — 自定义 `transnetv2.onnx` 模型下载源（默认自动回退至 `hf-mirror.com`）
 - `TRANSNETV2_MODEL_PATH` — 指定本地 `transnetv2.onnx` 文件路径

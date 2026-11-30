@@ -33,7 +33,10 @@ extraResources:
     to: models/LICENSE.txt
 
 files:
-  - dist/**
+  - dist/client/**
+  - dist/electron/**
+  - dist/server/**
+  - dist/shared/**
   - build/icon.png
   - package.json
   - node_modules/**

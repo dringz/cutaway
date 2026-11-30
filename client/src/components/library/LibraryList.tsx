@@ -312,7 +312,7 @@ export function LibraryList({
                               {item.title}
                             </TooltipContent>
                           </Tooltip>
-                          {item.sourceType === 'local-path' && (
+                          {item.sourceType !== 'upload' && (
                             <HardDrive
                               className="h-3 w-3 shrink-0 text-fg-3"
                               strokeWidth={1.75}

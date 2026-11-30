@@ -44,5 +44,8 @@
   "notificationDoneTitle": "分析完成",
   "notificationDoneBody": "《{{title}}》已完成分析。",
   "openResult": "打开分析",
+  "originalCopyQuota": "分析已保存。请释放一些浏览器存储空间，然后在源文件中重试保留原片。",
+  "browserSlowNotice": "当前分析完全在浏览器本地运行。受浏览器环境与 WebAssembly 算力限制，这一步通常会慢于桌面端，感谢你的耐心等待。",
+  "browserSlowNoticeWithDesktop": "当前分析完全在浏览器本地运行。受浏览器环境与 WebAssembly 算力限制，这一步通常会慢于桌面端。如果希望获得更快的处理速度，也可以按需体验桌面版。",
   "backToWorkspace": "返回工作区"
 }

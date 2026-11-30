@@ -1,3 +1,4 @@
+import { frameAtTime } from '@shared/analytics';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AnalysisDetail, PacingPoint, ShotSegment } from '@shared/types';
@@ -83,7 +84,7 @@ export const HoverPreview = React.memo(function HoverPreview({
     if (showDetectMetric) {
       const fIdx = Math.max(
         0,
-        Math.min(analysis.predictions.length - 1, Math.round(timeSec * safeFps)),
+        Math.min(analysis.predictions.length - 1, frameAtTime(timeSec, safeFps, analysis?.frameTimesSec)),
       );
       prob = analysis.predictions[fIdx] ?? 0;
     }

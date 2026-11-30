@@ -1,3 +1,4 @@
+import { frameAtTime } from '@shared/analytics';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare, X } from 'lucide-react';
@@ -26,6 +27,7 @@ export interface ShotsLaneProps {
   shots: readonly ShotSegment[];
   notes: Readonly<Record<string, string>>;
   safeDuration: number;
+  frameTimesSec?: readonly number[];
   safeFps: number;
   totalFrames: number;
   trackWidth: number;
@@ -109,6 +111,7 @@ export const ShotsLane = React.memo(function ShotsLane({
   shots,
   notes,
   safeDuration,
+  frameTimesSec,
   safeFps,
   totalFrames,
   trackWidth,
@@ -242,7 +245,7 @@ export const ShotsLane = React.memo(function ShotsLane({
                     const t = clientXToTime(e.clientX);
                     const frame = Math.max(
                       1,
-                      Math.min(totalFrames - 1, Math.round(t * safeFps)),
+                      Math.min(totalFrames - 1, frameAtTime(t, safeFps, frameTimesSec)),
                     );
                     onToggleCutAtFrame(frame);
                     return;
@@ -403,7 +406,7 @@ export const ShotsLane = React.memo(function ShotsLane({
               onSelect={() => {
                 const frame = Math.max(
                   1,
-                  Math.min(totalFrames - 1, Math.round(menuTarget.playheadTime * safeFps)),
+                  Math.min(totalFrames - 1, frameAtTime(menuTarget.playheadTime, safeFps, frameTimesSec)),
                 );
                 onAddCutAtFrame(frame);
               }}

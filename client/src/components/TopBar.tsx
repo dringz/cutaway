@@ -13,11 +13,13 @@ import {
 } from 'lucide-react';
 import { formatShortcut } from '@/commands/formatShortcut';
 import { getDesktopPlatform } from '@/lib/desktop';
+import { isStaticWeb } from '@/lib/runtime';
 import { cn, formatClockDuration, formatFps } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { usePrefsStore, type ViewMode } from '@/state/prefsStore';
 import { useUIStore } from '@/state/uiStore';
 import { AppMenubar } from '@/components/AppMenubar';
+import { TopBarDesktopPromo } from '@/components/WebRuntime';
 import { CutawayLogo } from '@/components/brand/CutawayBrand';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -101,7 +103,7 @@ export function TopBar(): React.JSX.Element {
     setDraftTitle(analysis?.title ?? '');
   };
 
-  const showEnvPill = ffmpegOk === false || (modelStatus !== null && !modelStatus.ready);
+  const showEnvPill = !isStaticWeb && (ffmpegOk === false || (modelStatus !== null && !modelStatus.ready));
   const downloadPct = Math.round(modelStatus?.progress ?? 0);
 
   return (
@@ -127,6 +129,7 @@ export function TopBar(): React.JSX.Element {
         </Tooltip>
 
         {platform !== 'darwin' && <AppMenubar />}
+        <TopBarDesktopPromo />
       </div>
 
       {/* Center: Contextual page title or active document title + save dot + conditional env status */}

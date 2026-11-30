@@ -41,6 +41,7 @@ import {
 } from '@/lib/api';
 import { analysisCache, preloadImage } from '@/lib/analysisCache';
 import { areDocsEqual, cloneAnalysisDoc, type HistoryEntry } from '@/lib/history';
+import { isStaticWeb } from '@/lib/runtime';
 import { useHistoryStore } from './historyStore';
 import { usePlaybackStore } from './playbackStore';
 import { usePrefsStore } from './prefsStore';
@@ -90,6 +91,7 @@ export interface AnalysisStore {
   refreshModelStatus: () => Promise<ModelStatus | null>;
   triggerModelDownload: () => Promise<void>;
   refreshLibrary: () => Promise<AnalysisSummary[]>;
+  refreshBrowserLibrary: () => Promise<void>;
   refreshGroups: () => Promise<AnalysisGroup[]>;
   createGroup: (name: string, color?: string | null) => Promise<AnalysisGroup>;
   renameGroup: (id: string, name: string) => Promise<AnalysisGroup>;
@@ -249,6 +251,7 @@ function deriveAnalytics(detail: AnalysisDetail | null): {
     detail.predictions,
     detail.config,
     detail.manualEdits,
+    detail.frameTimesSec,
   );
   const metrics = computeShotMetrics(shots, detail.durationSec);
   const pacingCurve = computePacingCurve(
@@ -331,6 +334,9 @@ function clearModelPollTimer(): void {
 }
 
 export const useAnalysisStore = create<AnalysisStore>((set, get) => {
+  let browserLibraryRefresh = 0;
+  let browserSaveSequence = 0;
+
   const schedulePatch = (id: string, partial: UpdateAnalysisPatch) => {
     if (Object.keys(partial).length === 0) return;
 
@@ -390,6 +396,20 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
       summaries: syncSummaryList(s.summaries, nextDetail, derived.metrics),
     }));
     schedulePatch(nextDetail.id, patch);
+  };
+
+  const applyPersistedBrowserDetail = (detail: AnalysisDetail) => {
+    analysisCache.set(detail.id, detail);
+    const derived = deriveAnalytics(detail);
+    set((s) => ({
+      analysis: detail,
+      shots: derived.shots,
+      metrics: derived.metrics,
+      pacingCurve: derived.pacingCurve,
+      summaries: syncSummaryList(s.summaries, detail, derived.metrics).map((summary) => (
+        summary.id === detail.id ? { ...summary, updatedAt: detail.updatedAt } : summary
+      )),
+    }));
   };
 
   const removeFromLocalState = (id: string) => {
@@ -543,6 +563,45 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
         set({ libraryLoading: false });
         throw err;
       }
+    },
+
+    refreshBrowserLibrary: async () => {
+      const sequence = ++browserLibraryRefresh;
+      const previous = get().summaries;
+      const items = await get().refreshLibrary();
+      if (sequence !== browserLibraryRefresh) return;
+      const latest = new Map(items.map((item) => [item.id, item]));
+      for (const old of previous) {
+        const next = latest.get(old.id);
+        if (!next || old.updatedAt !== next.updatedAt || old.groupId !== next.groupId) {
+          if (pendingPatch?.id !== old.id) analysisCache.delete(old.id);
+        }
+      }
+
+      const { analysis, pendingId, saveState } = get();
+      if (pendingId && !latest.has(pendingId)) {
+        selectSeq += 1;
+        selectAbortController?.abort();
+        selectAbortController = null;
+        clearPendingProgressTimer();
+        set({ pendingId: null, showPendingProgress: false });
+      }
+      if (!analysis) return;
+      const next = latest.get(analysis.id);
+      if (!next) {
+        removeFromLocalState(analysis.id);
+        return;
+      }
+      if (next.updatedAt === analysis.updatedAt && next.groupId === analysis.groupId) return;
+      if (pendingPatch?.id === analysis.id || saveState === 'saving' || useHistoryStore.getState().history.activeGesture) return;
+
+      const detail = await getAnalysis(analysis.id);
+      const current = get();
+      if (sequence !== browserLibraryRefresh || current.analysis !== analysis || pendingPatch?.id === analysis.id || current.saveState === 'saving' || useHistoryStore.getState().history.activeGesture) return;
+      if (!areDocsEqual(extractAnalysisDoc(analysis), extractAnalysisDoc(detail))) {
+        useHistoryStore.getState().clearAnalysisHistory(analysis.id);
+      }
+      applyPersistedBrowserDetail(detail);
     },
 
     refreshGroups: async () => {
@@ -772,9 +831,12 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
       if (!currentPending) return;
       pendingPatch = null;
 
+      const browserSequence = isStaticWeb ? ++browserSaveSequence : 0;
       set({ saveState: 'saving', saveError: null });
       try {
-        await patchAnalysis(currentPending.id, currentPending.patch, { keepalive });
+        const saved = await patchAnalysis(currentPending.id, currentPending.patch, { keepalive });
+        if (isStaticWeb && browserSequence !== browserSaveSequence) return;
+        if (isStaticWeb && !pendingPatch && get().activeId === saved.id) applyPersistedBrowserDetail(saved);
         set({ saveState: 'saved', saveError: null });
         clearSavedBadgeTimer();
         savedBadgeTimer = setTimeout(() => {
@@ -784,6 +846,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
           }
         }, SAVED_BADGE_HOLD_MS);
       } catch (err) {
+        if (isStaticWeb && browserSequence !== browserSaveSequence) return;
         set({
           saveState: 'error',
           saveError: err instanceof Error ? err.message : 'Failed to save changes',
@@ -934,7 +997,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
 
       const frame = Math.max(1, Math.min(analysis.totalFrames - 1, Math.round(rawFrame)));
       const autoFrames = extractAutoCutFrames(analysis.predictions, analysis.config.threshold);
-      const focusTime = frame / analysis.fps;
+      const focusTime = analysis.frameTimesSec?.[frame] ?? frame / analysis.fps;
       const tc = formatTimecode(focusTime, analysis.fps);
 
       const prevAdded = analysis.manualEdits.addedFrames;
@@ -990,7 +1053,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
 
       const frame = Math.max(1, Math.min(analysis.totalFrames - 1, Math.round(rawFrame)));
       const autoFrames = extractAutoCutFrames(analysis.predictions, analysis.config.threshold);
-      const focusTime = frame / analysis.fps;
+      const focusTime = analysis.frameTimesSec?.[frame] ?? frame / analysis.fps;
       const tc = formatTimecode(focusTime, analysis.fps);
 
       get().commitDoc(
@@ -1035,7 +1098,7 @@ export const useAnalysisStore = create<AnalysisStore>((set, get) => {
 
       const frame = Math.max(1, Math.min(analysis.totalFrames - 1, Math.round(rawFrame)));
       const autoFrames = extractAutoCutFrames(analysis.predictions, analysis.config.threshold);
-      const focusTime = frame / analysis.fps;
+      const focusTime = analysis.frameTimesSec?.[frame] ?? frame / analysis.fps;
       const tc = formatTimecode(focusTime, analysis.fps);
 
       get().commitDoc(

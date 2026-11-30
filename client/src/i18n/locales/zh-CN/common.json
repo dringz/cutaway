@@ -68,5 +68,40 @@
     "shots_other": "{{count}} 个镜头",
     "cuts_one": "{{count}} 个切点",
     "cuts_other": "{{count}} 个切点"
+  },
+  "web": {
+    "choose": "选择视频",
+    "preview": "视频预览",
+    "formats": "支持 H.264 视频和可选 AAC 音轨的 MP4",
+    "desktopDownload": "下载桌面版",
+    "licenses": "开源许可",
+    "offlineWorkspace": "离线工作台",
+    "offlineAnalysis": "离线分析引擎",
+    "offlineReady": "可离线使用",
+    "offlinePending": "尚未缓存",
+    "keepOriginal": "保留原片的离线副本",
+    "grant": "授权访问原片",
+    "relink": "重新关联原片",
+    "relinkHint": "重新关联原片即可播放，已有分析和编辑已保存。",
+    "firstDownload": "首次分析需下载约 28 MiB 的引擎和模型。视频仅在此设备上处理。",
+    "filename": "原片文件名",
+    "copyFilename": "复制文件名",
+    "dropToImport": "松开以打开视频",
+    "desktopPromoTrigger": "桌面版",
+    "desktopPromoDismiss": "本次会话隐藏",
+    "desktopPromoTitle": "Cutaway 桌面版",
+    "desktopPromoSubtitle": "更流畅、无限制的本地拉片与分析体验",
+    "desktopPromoBenefits": {
+      "speedTitle": "分析速度显著更快",
+      "speedDesc": "采用原生多核推理与 FFmpeg 解码，告别浏览器 WASM 算力瓶颈。",
+      "formatsTitle": "支持更丰富的视频格式",
+      "formatsDesc": "内置 FFmpeg，直接支持 MP4、MOV、MKV、WebM 等常见封装与编码。",
+      "libraryTitle": "更便捷的片库管理",
+      "libraryDesc": "支持本地路径直连原片与多存储目录管理，不受浏览器空间配额限制。",
+      "stabilityTitle": "独立窗口，运行更稳定",
+      "stabilityDesc": "纯离线独立运行，不会因浏览器内存回收或误关标签页而中断分析。"
+    },
+    "desktopPromoCta": "下载 Cutaway 桌面版",
+    "desktopPromoFootnote": "免费开源 · 纯本地离线运行"
   }
 }

@@ -43,6 +43,9 @@
   "liveSpikesLabel": "Shot Cut Confidence",
   "notificationDoneTitle": "Analysis complete",
   "notificationDoneBody": "\"{{title}}\" is ready to inspect.",
+  "originalCopyQuota": "Analysis saved. Free some browser storage, then retry keeping the original from Source File.",
+  "browserSlowNotice": "Analysis runs locally inside your browser. Due to browser and WebAssembly limits, this step takes longer than on desktop — thank you for your patience.",
+  "browserSlowNoticeWithDesktop": "Analysis runs locally inside your browser. Due to browser and WebAssembly limits, this step takes longer than on desktop. If you'd like faster processing for longer videos, the desktop app is also available.",
   "openResult": "Open analysis",
   "backToWorkspace": "Back to Workspace"
 }

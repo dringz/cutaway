@@ -23,6 +23,8 @@ export interface UIStore {
   shortcutsOpen: boolean;
   commandPaletteOpen: boolean;
   aboutOpen: boolean;
+  frameExportFailed: boolean;
+  setFrameExportFailed: (failed: boolean) => void;
   onboardingOpen: boolean;
   librarySearchOpen: boolean;
   librarySearchFocusSeq: number;
@@ -77,6 +79,8 @@ export const useUIStore = create<UIStore>((set, get) => ({
   shortcutsOpen: false,
   commandPaletteOpen: false,
   aboutOpen: false,
+  frameExportFailed: false,
+  setFrameExportFailed: (frameExportFailed) => set({ frameExportFailed }),
   onboardingOpen: false,
   librarySearchOpen: false,
   librarySearchFocusSeq: 0,

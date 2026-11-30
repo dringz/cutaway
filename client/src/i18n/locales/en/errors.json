@@ -14,5 +14,15 @@
   "UPLOAD_FAILED": "Video upload failed.",
   "FFMPEG_MISSING": "FFmpeg is required but was not found.",
   "NETWORK_ERROR": "Network error. Check that the local server is running.",
-  "UNKNOWN": "An unexpected error occurred."
+  "UNKNOWN": "An unexpected error occurred.",
+  "WEB_UNSUPPORTED_CODEC": "This browser cannot decode this video or audio format. Try an H.264 MP4 with AAC audio.",
+  "WEB_STORAGE_UNAVAILABLE": "Browser storage is unavailable. Allow site storage and try again.",
+  "WEB_STORAGE_QUOTA": "There is not enough space in browser storage.",
+  "WEB_RELINK_MISMATCH": "This file does not match the original video.",
+  "WEB_HANDLE_PERMISSION": "File access requires your permission.",
+  "WEB_JOB_INTERRUPTED": "Analysis was interrupted. Select the file again to retry.",
+  "WEB_PATH_UNSUPPORTED": "Choose a file using the browser file picker.",
+  "ENGINE_UNAVAILABLE": "The analysis engine could not be loaded. Check your connection and retry.",
+  "UNSUPPORTED_BROWSER": "Local analysis requires desktop Chrome or Edge with WebCodecs and browser storage enabled.",
+  "ANALYSIS_FAILED": "The video could not be analyzed. Check that the file is complete and try again."
 }

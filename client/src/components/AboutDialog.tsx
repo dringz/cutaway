@@ -1,3 +1,5 @@
+import { isStaticWeb } from '@/lib/runtime';
+import { OfflineStatus, DesktopDownloadLink } from '@/components/WebRuntime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Download, ExternalLink, Loader2, SlidersHorizontal } from 'lucide-react';
@@ -89,7 +91,7 @@ export function AboutDialog(): React.JSX.Element {
             {t('menu:about.runtimeTitle')}
           </h3>
 
-          <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface-2/60">
+          {isStaticWeb ? <OfflineStatus /> : <div className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface-2/60">
             {/* FFmpeg Row */}
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
               <span className="font-medium text-fg-1">{t('menu:about.ffmpeg')}</span>
@@ -169,12 +171,23 @@ export function AboutDialog(): React.JSX.Element {
               </span>
               <ChevronRight className="h-3.5 w-3.5 text-fg-3" strokeWidth={1.75} />
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Third-Party Open Source Notice */}
         <div className="border-t border-line px-6 py-3.5 text-[11.5px] leading-relaxed text-fg-3">
-          <p>{t('settings:about.thirdPartyNote')}</p>
+          {isStaticWeb ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <a
+              className="inline-flex items-center gap-1 rounded-sm text-fg-2 underline-offset-2 transition-colors hover:text-fg-1 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              href="./licenses/index.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>{t('common:web.licenses')}</span>
+              <ExternalLink aria-hidden="true" className="h-3 w-3 shrink-0" strokeWidth={1.75} />
+            </a>
+            <DesktopDownloadLink />
+          </div> : <><p>{t('settings:about.thirdPartyNote')}</p>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <a
               href="https://github.com/dringz/cutaway/releases"
@@ -203,7 +216,7 @@ export function AboutDialog(): React.JSX.Element {
               <span>TransNetV2</span>
               <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
             </a>
-          </div>
+          </div></>}
         </div>
 
         {/* Copyright-Only Footer */}

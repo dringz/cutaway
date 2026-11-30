@@ -1,3 +1,4 @@
+import { isStaticWeb } from '@/lib/runtime';
 import { create } from 'zustand';
 import type { AnalysisJobEvent, AnalysisJobPreview, AnalysisJobStage } from '@shared/types';
 import {
@@ -27,6 +28,7 @@ export interface JobItem {
   analysisId?: string;
   error?: string;
   errorCode?: string;
+  warningCode?: AnalysisJobEvent['warningCode'];
   createdAt: string;
   updatedAt: string;
   preview?: AnalysisJobPreview;
@@ -190,6 +192,7 @@ function mergeServerEventIntoJob(existing: JobItem | undefined, event: AnalysisJ
     analysisId: event.analysisId ?? existing?.analysisId,
     error: event.error,
     errorCode: event.errorCode,
+    warningCode: event.warningCode,
     createdAt: event.createdAt ?? existing?.createdAt ?? nowIso,
     updatedAt: event.updatedAt ?? nowIso,
     preview: mergedPreview,
@@ -476,11 +479,11 @@ export const useJobsStore = create<JobsStore>((set, get) => {
 
         const initialJob: JobItem = {
           jobId: tempId,
-          stage: 'uploading',
+          stage: isStaticWeb ? 'queued' : 'uploading',
           progress: 0,
           uploadProgress: 0,
-          message: isQueuedBehindActive ? 'Queued for upload…' : 'Uploading video…',
-          messageKey: isQueuedBehindActive ? 'jobs:stage.queued' : 'jobs:stage.uploading',
+          message: isStaticWeb ? 'Queued for analysis…' : isQueuedBehindActive ? 'Queued for upload…' : 'Uploading video…',
+          messageKey: isStaticWeb || isQueuedBehindActive ? 'jobs:stage.queued' : 'jobs:stage.uploading',
           title,
           createdAt: nowIso,
           updatedAt: nowIso,
@@ -499,7 +502,8 @@ export const useJobsStore = create<JobsStore>((set, get) => {
         }));
 
         // Generate local cover asynchronously
-        void extractLocalFileCover(file).then((coverUrl) => {
+        // The browser analysis worker provides a preview with its first decoded frame.
+        if (!isStaticWeb) void extractLocalFileCover(file).then((coverUrl) => {
           if (!coverUrl) return;
           set((s) => {
             const target = s.jobs[tempId];

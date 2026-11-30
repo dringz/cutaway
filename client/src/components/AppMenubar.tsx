@@ -1,3 +1,4 @@
+import { runtimeCapabilities } from '@/lib/runtime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
@@ -113,10 +114,10 @@ export function AppMenubar(): React.JSX.Element {
             <span>{t('menu:commands.import')}</span>
             <MenubarShortcut>{shortcutFor('file.import')}</MenubarShortcut>
           </MenubarItem>
-          <MenubarItem onSelect={() => executeCommand('file.importLocalPath')}>
+          {runtimeCapabilities.importByPath && <MenubarItem onSelect={() => executeCommand('file.importLocalPath')}>
             <span>{t('menu:commands.importLocalPath')}</span>
             <MenubarShortcut>{shortcutFor('file.importLocalPath')}</MenubarShortcut>
-          </MenubarItem>
+          </MenubarItem>}
 
           {!isSettings && (
             <MenubarSub>

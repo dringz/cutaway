@@ -68,5 +68,40 @@
     "shots_other": "{{count}} shots",
     "cuts_one": "{{count}} cut",
     "cuts_other": "{{count}} cuts"
+  },
+  "web": {
+    "choose": "Open video",
+    "preview": "Video preview",
+    "formats": "MP4 with H.264 video and optional AAC audio",
+    "desktopDownload": "Download the desktop app",
+    "licenses": "Open-source licenses",
+    "offlineWorkspace": "Offline workspace",
+    "offlineAnalysis": "Offline analysis",
+    "offlineReady": "Ready offline",
+    "offlinePending": "Not cached yet",
+    "keepOriginal": "Keep an offline copy of the video",
+    "grant": "Allow file access",
+    "relink": "Locate original video",
+    "relinkHint": "Locate the original video to resume playback. Your analysis and edits are saved.",
+    "firstDownload": "The first analysis downloads about 28 MiB. Your video stays on this device.",
+    "filename": "Source filename",
+    "copyFilename": "Copy filename",
+    "dropToImport": "Drop to open video",
+    "desktopPromoTrigger": "Desktop App",
+    "desktopPromoDismiss": "Hide for this session",
+    "desktopPromoTitle": "Cutaway Desktop",
+    "desktopPromoSubtitle": "Built for faster, unrestricted local analysis",
+    "desktopPromoBenefits": {
+      "speedTitle": "Faster native analysis",
+      "speedDesc": "Native multi-threaded inference and FFmpeg decoding without browser WASM limits.",
+      "formatsTitle": "Broader format support",
+      "formatsDesc": "Open MP4, MOV, MKV, WebM, and more formats directly via bundled FFmpeg.",
+      "libraryTitle": "Flexible local library",
+      "libraryDesc": "Link videos by local path and organize across folders, free from browser storage quotas.",
+      "stabilityTitle": "Stable & uninterrupted",
+      "stabilityDesc": "Runs in a dedicated offline window, unaffected by tab memory caps or accidental reloads."
+    },
+    "desktopPromoCta": "Download Cutaway Desktop",
+    "desktopPromoFootnote": "Free & open source · 100% local & offline"
   }
 }

@@ -1,3 +1,6 @@
+import { isStaticWeb, runtimeCapabilities } from '@/lib/runtime';
+import { browserFeatures } from '@cutaway/browser';
+import { Switch } from '@/components/ui/switch';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -81,6 +84,32 @@ export function ImportDialog(): React.JSX.Element {
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [keepOriginal, setKeepOriginal] = React.useState(false);
+  const [previewUrl, setPreviewUrl] = React.useState('');
+  const fileHandles = React.useRef(new WeakMap<File, FileSystemFileHandle>());
+  const previewFile = isStaticWeb && open ? selectedFiles[0] : undefined;
+  React.useEffect(() => {
+    if (!previewFile) { setPreviewUrl(''); return; }
+    const url = URL.createObjectURL(previewFile);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [previewFile]);
+
+  const browseFiles = async () => {
+    const picker = (window as Window & { showOpenFilePicker?: (options: {multiple: boolean}) => Promise<FileSystemFileHandle[]> }).showOpenFilePicker;
+    if (!isStaticWeb || !picker) { fileInputRef.current?.click(); return; }
+    try {
+      const handles = await picker.call(window, { multiple: true });
+      const files = await Promise.all(handles.map(async handle => {
+        const file = await handle.getFile();
+        fileHandles.current.set(file, handle);
+        return file;
+      }));
+      appendFiles(files);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) fileInputRef.current?.click();
+    }
+  };
   const isElectron = isElectronDesktop();
 
   const appendFiles = React.useCallback((incoming: File[]) => {
@@ -110,6 +139,7 @@ export function ImportDialog(): React.JSX.Element {
   React.useEffect(() => {
     if (!open) {
       setSelectedFiles([]);
+      setKeepOriginal(false);
       setLocalPath('');
       setTitle('');
       setErrorMsg(null);
@@ -118,7 +148,8 @@ export function ImportDialog(): React.JSX.Element {
       return;
     }
 
-    setTab(initialTab);
+    if (isStaticWeb) void useAnalysisStore.getState().refreshModelStatus();
+    setTab(isStaticWeb ? 'upload' : initialTab);
     setErrorMsg(null);
 
     if (pendingDropFiles.length > 0) {
@@ -179,7 +210,15 @@ export function ImportDialog(): React.JSX.Element {
         return;
       }
       const customTitle = selectedFiles.length === 1 ? title.trim() || undefined : undefined;
-      enqueueUploadFiles(selectedFiles, customTitle);
+      if (isStaticWeb) {
+        const api = browserFeatures.media;
+        for (const file of selectedFiles) api.rememberLocalImport(file, { handle: fileHandles.current.get(file), keepOriginal });
+      }
+      const ids = enqueueUploadFiles(selectedFiles, customTitle);
+      if (isStaticWeb && ids.length) {
+        useUIStore.getState().setActivePage('workspace');
+        useAnalysisStore.getState().setSelectedJobId(ids[0]);
+      }
       setImportOpen(false);
       return;
     }
@@ -220,7 +259,7 @@ export function ImportDialog(): React.JSX.Element {
 
   return (
     <Dialog open={open} onOpenChange={setImportOpen}>
-      <DialogContent className="flex h-[456px] w-[520px] max-w-[92vw] flex-col overflow-hidden p-0">
+      <DialogContent className={cn("flex w-[520px] max-w-[92vw] flex-col overflow-hidden p-0", isStaticWeb ? "h-[540px] max-h-[90vh]" : "h-[456px]")}>
         <div className="shrink-0 border-b border-line px-5 py-3.5">
           <DialogHeader>
             <DialogTitle>{t('import:title')}</DialogTitle>
@@ -238,7 +277,7 @@ export function ImportDialog(): React.JSX.Element {
               }}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <TabsList className="grid w-full shrink-0 grid-cols-2">
+              {runtimeCapabilities.importByPath && <TabsList className="grid w-full shrink-0 grid-cols-2">
                 <TabsTrigger value="upload">
                   <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('import:uploadTab')}</span>
@@ -247,9 +286,15 @@ export function ImportDialog(): React.JSX.Element {
                   <HardDrive className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>{t('import:localPathTab')}</span>
                 </TabsTrigger>
-              </TabsList>
+              </TabsList>}
 
-              <TabsContent value="upload" className="mt-4 flex min-h-0 flex-1 flex-col">
+              <TabsContent
+                value="upload"
+                className={cn(
+                  'flex min-h-0 flex-1 flex-col',
+                  runtimeCapabilities.importByPath && 'mt-4',
+                )}
+              >
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -267,7 +312,7 @@ export function ImportDialog(): React.JSX.Element {
                       </span>
                       <button
                         type="button"
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => void browseFiles()}
                         className="inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent-soft cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -275,6 +320,16 @@ export function ImportDialog(): React.JSX.Element {
                       </button>
                     </div>
 
+                    {previewUrl && (
+                      <video
+                        src={previewUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        aria-label={t('common:web.preview')}
+                        className="mb-2 min-h-16 max-h-36 w-full shrink-0 rounded-md border border-line bg-stage object-contain"
+                      />
+                    )}
                     <ScrollArea className="min-h-0 flex-1">
                       <div className="space-y-1.5 pr-1">
                         {selectedFiles.map((file, idx) => (
@@ -317,11 +372,11 @@ export function ImportDialog(): React.JSX.Element {
                   <div
                     role="button"
                     tabIndex={0}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => void browseFiles()}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        fileInputRef.current?.click();
+                        void browseFiles();
                       }
                     }}
                     onDragOver={(e) => {
@@ -353,12 +408,12 @@ export function ImportDialog(): React.JSX.Element {
                     <div className="text-[13px] font-medium text-fg-1">
                       {t('import:dropzoneTitle')}
                     </div>
-                    <div className="text-[12px] text-fg-3">{t('import:dropzoneHint')}</div>
+                    <div className="text-[12px] text-fg-3">{isStaticWeb ? t('common:web.formats') : t('import:dropzoneHint')}</div>
                   </div>
                 )}
               </TabsContent>
 
-              <TabsContent value="local-path" className="mt-4 space-y-2">
+              {runtimeCapabilities.importByPath && <TabsContent value="local-path" className="mt-4 space-y-2">
                 <label
                   htmlFor="cutaway-import-path"
                   className="block text-[12px] font-medium text-fg-2"
@@ -390,7 +445,7 @@ export function ImportDialog(): React.JSX.Element {
                     </Button>
                   )}
                 </div>
-              </TabsContent>
+              </TabsContent>}
             </Tabs>
 
             {showCustomTitleInput && (
@@ -412,7 +467,22 @@ export function ImportDialog(): React.JSX.Element {
               </div>
             )}
 
-            {modelStatus && !modelStatus.ready && (
+            {runtimeCapabilities.keepOfflineCopy && selectedFiles.length > 0 && (
+              <label className="flex shrink-0 cursor-pointer items-center justify-between gap-3 text-[12px] text-fg-2">
+                <span>{t('common:web.keepOriginal')}</span>
+                <Switch
+                  checked={keepOriginal}
+                  onCheckedChange={setKeepOriginal}
+                  aria-label={t('common:web.keepOriginal')}
+                />
+              </label>
+            )}
+            {isStaticWeb && !modelStatus?.ready && (
+              <div className="shrink-0 rounded-md border border-line bg-surface-2/60 px-3 py-2 text-[12px] text-fg-2">
+                {t('common:web.firstDownload')}
+              </div>
+            )}
+            {!isStaticWeb && modelStatus && !modelStatus.ready && (
               <div className="shrink-0 rounded-md bg-warning/10 px-3 py-2 text-[12px] text-warning">
                 {t('import:envWarningModel')}
               </div>

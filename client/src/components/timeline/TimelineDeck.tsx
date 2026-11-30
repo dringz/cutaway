@@ -1,3 +1,4 @@
+import { frameAtTime } from '@shared/analytics';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,7 +15,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { getFrameUrl } from '@/lib/api';
+import { downloadFrame } from '@/lib/downloadFrame';
 import { useAnalysisStore } from '@/state/analysisStore';
 import { usePlaybackStore } from '@/state/playbackStore';
 import { usePrefsStore, type TimelineLaneKey } from '@/state/prefsStore';
@@ -256,16 +257,10 @@ export function TimelineDeck(): React.JSX.Element {
     (shot: ShotSegment) => {
       if (!analysis) return;
       const midTime = (shot.startSec + shot.endSec) / 2;
-      const url = getFrameUrl(analysis.id, midTime);
       const safeTitle = analysis.title
         .replace(/[^a-zA-Z0-9\u4e00-\u9fff-_]+/g, '_')
         .slice(0, 48);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${safeTitle || 'cutscope'}-shot-${shot.index}.jpg`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      void downloadFrame(analysis.id, midTime, `${safeTitle || 'cutscope'}-shot-${shot.index}.jpg`);
     },
     [analysis],
   );
@@ -276,7 +271,7 @@ export function TimelineDeck(): React.JSX.Element {
       if (e.button !== 0) return;
       const t = clientXToTime(e.clientX);
       if (e.shiftKey) {
-        const frame = Math.max(1, Math.min(totalFrames - 1, Math.round(t * safeFps)));
+        const frame = Math.max(1, Math.min(totalFrames - 1, frameAtTime(t, safeFps, analysis?.frameTimesSec)));
         useAnalysisStore.getState().toggleCutAtFrame(frame);
         return;
       }
@@ -284,7 +279,7 @@ export function TimelineDeck(): React.JSX.Element {
       isScrubbingRef.current = true;
       handleSeek(t, false);
     },
-    [clientXToTime, totalFrames, safeFps, handleSeek],
+    [clientXToTime, totalFrames, safeFps, analysis?.frameTimesSec, handleSeek],
   );
 
   const updateFirstLaneTop = useCallback(() => {
@@ -379,7 +374,7 @@ export function TimelineDeck(): React.JSX.Element {
       const t = clientXToTime(e.clientX);
       setHover(null);
       if (e.shiftKey) {
-        const frame = Math.max(1, Math.min(totalFrames - 1, Math.round(t * safeFps)));
+        const frame = Math.max(1, Math.min(totalFrames - 1, frameAtTime(t, safeFps, analysis?.frameTimesSec)));
         useAnalysisStore.getState().toggleCutAtFrame(frame);
         return;
       }
@@ -387,7 +382,7 @@ export function TimelineDeck(): React.JSX.Element {
       isScrubbingRef.current = true;
       handleSeek(t, false);
     },
-    [clientXToTime, totalFrames, safeFps, handleSeek],
+    [clientXToTime, totalFrames, safeFps, analysis?.frameTimesSec, handleSeek],
   );
 
   const handleBlankPointerMove = useCallback(
@@ -410,11 +405,11 @@ export function TimelineDeck(): React.JSX.Element {
   const captureContextPoint = useCallback(
     (clientX: number) => {
       const timeSec = clientXToTime(clientX);
-      const frame = Math.max(1, Math.min(totalFrames - 1, Math.round(timeSec * safeFps)));
+      const frame = Math.max(1, Math.min(totalFrames - 1, frameAtTime(timeSec, safeFps, analysis?.frameTimesSec)));
       const hasCutNear = shots.some((s) => s.index > 1 && Math.abs(s.startFrame - frame) <= 2);
       setContextPoint({ timeSec, frame, hasCutNear });
     },
-    [clientXToTime, totalFrames, safeFps, shots],
+    [clientXToTime, totalFrames, safeFps, analysis?.frameTimesSec, shots],
   );
 
   const handleContextMenuOpenChange = useCallback((open: boolean) => {
@@ -609,6 +604,7 @@ export function TimelineDeck(): React.JSX.Element {
               {/* Row 0: Ruler Lane (always visible) */}
               {wrapGeneralContextMenu(
                 <RulerLane
+                  frameTimesSec={analysis?.frameTimesSec}
                   trackWidth={trackWidth}
                   safeDuration={safeDuration}
                   safeFps={safeFps}
@@ -649,6 +645,7 @@ export function TimelineDeck(): React.JSX.Element {
                 {/* Row 2: Shots Lane (primary visual focus, virtualized) */}
                 {visibleLanes.shots && (
                   <ShotsLane
+                    frameTimesSec={analysis?.frameTimesSec}
                     sprite={analysis.sprite}
                     barcode={analysis.barcode}
                     shots={shots}
@@ -712,6 +709,7 @@ export function TimelineDeck(): React.JSX.Element {
                 {visibleLanes.detection && (
                   <DetectionLane
                     predictions={analysis.predictions}
+                    frameTimesSec={analysis.frameTimesSec}
                     threshold={threshold}
                     trackWidth={trackWidth}
                     height={detectionRowHeight}

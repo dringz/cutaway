@@ -1,3 +1,4 @@
+import { isStaticWeb } from '@/lib/runtime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -474,7 +475,7 @@ export function LibrarySidebar(): React.JSX.Element {
                             strokeWidth={1.75}
                           />
                         )}
-                        {item.sourceType === 'local-path' && !isPending && (
+                        {item.sourceType !== 'upload' && !isPending && (
                           <HardDrive
                             className="h-3 w-3 shrink-0 text-fg-3"
                             strokeWidth={1.75}
@@ -615,9 +616,10 @@ export function LibrarySidebar(): React.JSX.Element {
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => void handleCopySourcePath(item.id)}>
             <HardDrive className="h-3.5 w-3.5 text-fg-2" strokeWidth={1.75} />
-            <span>{t('menu:context.copySourcePath')}</span>
+            <span>{isStaticWeb ? t('common:web.copyFilename') : t('menu:context.copySourcePath')}</span>
           </ContextMenuItem>
           <ContextMenuItem
+            disabled={isStaticWeb && !getVideoUrl(item.id)}
             onSelect={() => {
               window.open(getVideoUrl(item.id), '_blank', 'noopener,noreferrer');
             }}

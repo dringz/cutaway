@@ -188,6 +188,7 @@ export function PacingSparkChart({
       detail.predictions,
       detail.config,
       detail.manualEdits,
+      detail.frameTimesSec,
     );
     const metrics = computeShotMetrics(shots, detail.durationSec);
     const curve = computePacingCurve(

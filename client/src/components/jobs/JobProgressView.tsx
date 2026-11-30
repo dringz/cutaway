@@ -1,3 +1,5 @@
+import { getDesktopDownloadUrl, isStaticWeb } from '@/lib/runtime';
+import { DesktopDownloadLink } from '@/components/WebRuntime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -7,6 +9,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Film,
+  Info,
   Loader2,
   RotateCw,
   X,
@@ -249,7 +252,14 @@ export function JobProgressView({ jobId }: JobProgressViewProps): React.JSX.Elem
           {job.stage === 'error' && (
             <div className="flex items-start gap-3 rounded-md bg-cut/10 px-4 py-3 text-[13px] text-cut">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <div className="min-w-0 flex-1 break-words">{getJobErrorText(job, t)}</div>
+              <div className="min-w-0 flex-1 break-words">
+                <div>{getJobErrorText(job, t)}</div>
+                {isStaticWeb && job.errorCode === 'WEB_UNSUPPORTED_CODEC' && (
+                  <div className="mt-1.5">
+                    <DesktopDownloadLink />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -257,6 +267,13 @@ export function JobProgressView({ jobId }: JobProgressViewProps): React.JSX.Elem
             <div className="flex items-center gap-2 rounded-md bg-success/10 px-4 py-2.5 text-[13px] font-medium text-success">
               <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>{t('jobs:stage.done')}</span>
+            </div>
+          )}
+
+          {job.warningCode === 'WEB_ORIGINAL_COPY_QUOTA' && (
+            <div role="status" className="flex items-start gap-3 rounded-md bg-warning/10 px-4 py-3 text-[13px] text-warning">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span>{t('jobs:originalCopyQuota')}</span>
             </div>
           )}
 
@@ -312,6 +329,24 @@ export function JobProgressView({ jobId }: JobProgressViewProps): React.JSX.Elem
                 <span className="text-[12px] tabular-nums text-fg-3">{etaText}</span>
               )}
             </div>
+
+            {isStaticWeb && (job.stage === 'decoding' || job.stage === 'inference') && (
+              <div className="flex items-start gap-2.5 rounded-md border border-line bg-surface-2/50 px-3.5 py-2.5 text-[12px] leading-relaxed text-fg-2">
+                <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+                <div className="min-w-0 flex-1">
+                  <span>
+                    {getDesktopDownloadUrl()
+                      ? t('jobs:browserSlowNoticeWithDesktop')
+                      : t('jobs:browserSlowNotice')}
+                  </span>
+                  {getDesktopDownloadUrl() && (
+                    <span className="ml-1.5 inline-flex align-baseline">
+                      <DesktopDownloadLink />
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Unified Action Bar */}

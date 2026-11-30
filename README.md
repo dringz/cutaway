@@ -113,6 +113,24 @@ pnpm test
 <details>
 <summary><strong>Advanced configuration &amp; project structure</strong></summary>
 
+#### Static browser build
+
+Cutaway can also be built as a standalone static web app that runs entirely in the browser (desktop Chrome or Edge, H.264 MP4 with optional AAC audio):
+
+```bash
+# Develop or build static bundle into web-dist/
+pnpm dev:web-static
+pnpm build:web-static
+
+# Preview locally, verify output, or run browser E2E tests
+pnpm exec vite preview --mode web-static
+node scripts/web-static.mjs check
+pnpm test:web-static chrome   # or msedge (requires FFmpeg with libx264)
+```
+
+- **Local-only processing & storage** — The cut-detection model and WASM engine load on demand on first analysis and cache for offline use. Analyses are stored in IndexedDB and thumbnails in OPFS; source videos are referenced by default, with an option to keep an offline copy.
+- **Hosting `web-dist/`** — Mount the directory as a unit at the site root or a subdirectory over HTTPS (including `licenses/`). Serve JS and WASM with standard MIME types (`application/wasm` for `.wasm`), serve the packed model file without HTTP `gzip` content-encoding, revalidate `index.html`, `sw.js`, and `engine/manifest.json`, and cache hashed assets immutably.
+
 #### Environment overrides
 - `HF_ENDPOINT` — custom mirror for downloading `transnetv2.onnx` (falls back automatically to `hf-mirror.com`)
 - `TRANSNETV2_MODEL_PATH` — path to a local `transnetv2.onnx` file

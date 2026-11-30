@@ -1,3 +1,7 @@
+import { downloadFrame } from '@/lib/downloadFrame';
+import { isStaticWeb, runtimeCapabilities } from '@/lib/runtime';
+import { LocalMediaControls } from '@/components/WebRuntime';
+import { frameAtTime } from '@shared/analytics';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -26,7 +30,7 @@ import type { AnalysisDetail, ShotSegment, StructureSegment } from '@shared/type
 import { findStructureAtTime, formatDuration, formatTimecode } from '@shared/analytics';
 import { executeCommand } from '@/commands/definitions';
 import { formatShortcut } from '@/commands/formatShortcut';
-import { getCoverUrl, getFrameUrl, getVideoUrl } from '@/lib/api';
+import { getCoverUrl, getVideoUrl } from '@/lib/api';
 import { getSpriteFrameResponsiveStyle } from '@/lib/sprite';
 import { cn } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
@@ -100,7 +104,7 @@ function VideoHud({
   const safeFps = analysis.fps > 0 ? analysis.fps : 30;
   const currentFrame = Math.max(
     0,
-    Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(currentTime * safeFps)),
+    Math.min(Math.max(0, analysis.totalFrames - 1), frameAtTime(currentTime, safeFps, analysis?.frameTimesSec)),
   );
   const activeShot = React.useMemo(
     () => findShotAtTime(shots, currentTime),
@@ -184,6 +188,7 @@ function SpriteFallback({
           <p className="max-w-full truncate font-mono text-[12px] text-fg-2">
             {analysis.videoPath}
           </p>
+          {runtimeCapabilities.linkOriginalFile && <LocalMediaControls id={analysis.id} relinkOnly />}
         </div>
       </div>
     </div>
@@ -206,7 +211,7 @@ function TransportCutButton({
   const isNearCut = usePlaybackStore((s) => {
     const frame = Math.max(
       0,
-      Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(s.currentTime * safeFps)),
+      Math.min(Math.max(0, analysis.totalFrames - 1), frameAtTime(s.currentTime, safeFps, analysis?.frameTimesSec)),
     );
     return isFrameNearExistingCut(shots, frame);
   });
@@ -258,7 +263,7 @@ function VideoContextMenuItems({
   const safeFps = analysis.fps > 0 ? analysis.fps : 30;
   const currentFrame = Math.max(
     0,
-    Math.min(Math.max(0, analysis.totalFrames - 1), Math.round(currentTime * safeFps)),
+    Math.min(Math.max(0, analysis.totalFrames - 1), frameAtTime(currentTime, safeFps, analysis?.frameTimesSec)),
   );
   const isNearCut = isFrameNearExistingCut(shots, currentFrame);
 
@@ -268,14 +273,8 @@ function VideoContextMenuItems({
   };
 
   const handleSaveFrame = () => {
-    const url = getFrameUrl(analysis.id, currentTime);
-    const link = document.createElement('a');
-    link.href = url;
     const safeTitle = analysis.title.replace(/[^\w\u4e00-\u9fa5-]+/g, '_') || 'frame';
-    link.download = `${safeTitle}_${currentTime.toFixed(2)}s.jpg`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    void downloadFrame(analysis.id, currentTime, `${safeTitle}_${currentTime.toFixed(2)}s.jpg`);
   };
 
   return (
@@ -677,7 +676,7 @@ function TransportBar({
 }
 
 export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX.Element {
-  const { t } = useTranslation(['player']);
+  const { t } = useTranslation(['player', 'common']);
 
   const analysis = useAnalysisStore((s) => s.analysis);
   const shots = useAnalysisStore((s) => s.shots);
@@ -755,10 +754,14 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
   } | null>(null);
 
   const analysisId = analysis?.id ?? null;
-  const videoSrc = React.useMemo(
-    () => (analysisId ? getVideoUrl(analysisId) : undefined),
-    [analysisId],
-  );
+  const [, refreshMedia] = React.useReducer((revision: number) => revision + 1, 0);
+  React.useEffect(() => {
+    if (!isStaticWeb) return;
+    const refresh = () => { setVideoError(null); refreshMedia(); };
+    window.addEventListener('cutaway-media-change', refresh);
+    return () => window.removeEventListener('cutaway-media-change', refresh);
+  }, []);
+  const videoSrc = (analysisId && getVideoUrl(analysisId)) || undefined;
   const coverUrl = React.useMemo(
     () => (analysisId ? getCoverUrl(analysisId) : undefined),
     [analysisId],
@@ -1141,7 +1144,7 @@ export function VideoStage({ floatingMini = false }: VideoStageProps): React.JSX
               )}
 
               {/* Sprite fallback overlay if video streaming fails */}
-              {videoError && <SpriteFallback analysis={analysis} message={videoError} />}
+              {(videoError || (isStaticWeb && !videoSrc)) && <SpriteFallback analysis={analysis} message={videoError || t('common:web.relinkHint')} />}
 
               {/* Toggleable Structure Overlay (shows current Structure track label) */}
               {!floatingMini && !videoError && (

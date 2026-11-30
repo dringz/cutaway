@@ -90,6 +90,18 @@ interface CandidateCut {
   confidence: number;
 }
 
+export function frameAtTime(time: number, fps: number, times?: readonly number[]): number {
+  if (!times || times.length < 2) return Math.round(time * fps);
+  let low = 0;
+  let high = times.length - 2;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (times[mid] <= time + 1e-7) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
 /**
  * Builds contiguous 1-based ShotSegment[] covering [0, totalFrames - 1].
  * - Merges auto cuts minus `removedFrames` within +/-2 frames, plus `addedFrames`.
@@ -102,14 +114,16 @@ export function buildShots(
   probs: number[],
   config: CutDetectionConfig = DEFAULT_CUT_CONFIG,
   manualEdits: ManualCutEdits = EMPTY_MANUAL_EDITS,
+  frameTimesSec?: readonly number[],
 ): ShotSegment[] {
   if (!Number.isFinite(totalFrames) || totalFrames <= 0 || !Number.isFinite(fps) || fps <= 0) {
     return [];
   }
 
   const safeTotalFrames = Math.max(1, Math.round(totalFrames));
+  const timeAt = (frame: number) => frameTimesSec?.[frame] ?? frame / fps;
   if (safeTotalFrames === 1) {
-    const frameDur = 1 / fps;
+    const frameDur = timeAt(1);
     return [
       {
         index: 1,
@@ -176,8 +190,8 @@ export function buildShots(
       continue;
     }
 
-    const prevDurationSec = (cut.frame - lastBoundaryFrame) / fps;
-    const remainingDurationSec = (safeTotalFrames - cut.frame) / fps;
+    const prevDurationSec = timeAt(cut.frame) - timeAt(lastBoundaryFrame);
+    const remainingDurationSec = timeAt(safeTotalFrames) - timeAt(cut.frame);
     if (
       prevDurationSec + FLOAT_EPSILON >= minShotSec &&
       remainingDurationSec + FLOAT_EPSILON >= minShotSec
@@ -196,9 +210,9 @@ export function buildShots(
   for (let i = 0; i < boundaries.length; i += 1) {
     const startFrame = boundaries[i].frame;
     const endFrame = i + 1 < boundaries.length ? boundaries[i + 1].frame - 1 : safeTotalFrames - 1;
-    const startSec = startFrame / fps;
-    const endSec = (endFrame + 1) / fps;
-    const durationSec = (endFrame - startFrame + 1) / fps;
+    const startSec = timeAt(startFrame);
+    const endSec = timeAt(endFrame + 1);
+    const durationSec = frameTimesSec ? endSec - startSec : (endFrame - startFrame + 1) / fps;
 
     shots[i] = {
       index: i + 1,

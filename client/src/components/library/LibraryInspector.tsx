@@ -416,7 +416,7 @@ function SingleItemInspector({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-fg-3">{t('library:inspector.sourceType')}</span>
                 <span className="inline-flex items-center gap-1 text-fg-1">
-                  {item.sourceType === 'local-path' ? (
+                  {item.sourceType !== 'upload' ? (
                     <>
                       <HardDrive className="h-3 w-3 text-fg-3" strokeWidth={1.75} />
                       <span>{t('library:card.localSource')}</span>
@@ -449,7 +449,7 @@ function SingleItemInspector({
               {loadedDetail?.videoPath && (
                 <div className="space-y-1 border-t border-line pt-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-fg-3">{t('inspector:sourcePath')}</span>
+                    <span className="text-fg-3">{item.sourceType === 'browser-file' ? t('common:web.filename') : t('inspector:sourcePath')}</span>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button

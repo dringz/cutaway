@@ -40,3 +40,13 @@ jobs:
 
       - name: Verify production build
         run: pnpm run build:all
+
+      - name: Build portable static application
+        run: pnpm run build:web-static
+
+      - name: Verify static output and offline browser workflow
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+          pnpm exec playwright-core install --with-deps chrome
+          node scripts/web-static.mjs check
+          pnpm run test:web-static chrome

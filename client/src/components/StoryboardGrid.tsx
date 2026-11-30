@@ -1,3 +1,4 @@
+import { frameAtTime } from '@shared/analytics';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -22,7 +23,7 @@ import {
 } from 'lucide-react';
 import type { AnalysisDetail, ShotDurationBucket, ShotSegment } from '@shared/types';
 import { formatDuration, formatTimecode } from '@shared/analytics';
-import { getFrameUrl } from '@/lib/api';
+import { downloadFrame } from '@/lib/downloadFrame';
 import { getShotSampleTimestamps, getSpriteFrameResponsiveStyle } from '@/lib/sprite';
 import { cn } from '@/lib/utils';
 import { useAnalysisStore } from '@/state/analysisStore';
@@ -52,16 +53,6 @@ function getDurationBarColorClass(durationSec: number): string {
   if (durationSec < 1.0) return 'bg-cut';
   if (durationSec > 3.5) return 'bg-viz-audio';
   return 'bg-accent';
-}
-
-function downloadFrame(analysisId: string, timeSec: number, filename: string): void {
-  const url = getFrameUrl(analysisId, timeSec);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
 }
 
 interface ShotCardProps {
@@ -174,7 +165,7 @@ const ShotCard = React.memo(function ShotCard({
   const handleContextOpenChange = (open: boolean) => {
     if (!open) return;
     const currentTime = usePlaybackStore.getState().currentTime;
-    const frame = Math.round(currentTime * safeFps);
+    const frame = frameAtTime(currentTime, safeFps, analysis?.frameTimesSec);
     if (frame > shot.startFrame && frame < shot.endFrame) {
       setSplitPlayheadFrame(frame);
     } else {

@@ -71,3 +71,21 @@ copyright notices and licenses are provided in the application root directory:
 
 - LICENSE.electron.txt
 - LICENSES.chromium.html
+
+------------------------------------------------------------------------
+5. Static browser build
+------------------------------------------------------------------------
+The browser distribution includes a license index at `licenses/index.html`.
+It lists the browser packages and versions detected in the build, including
+the Geist and Geist Mono fonts (OFL-1.1), Lucide icons (ISC), and the Feather
+icons included by Lucide (MIT).
+
+- Mediabunny (MPL-2.0): the license index links to the complete source
+  archive at the Git revision corresponding to the distributed npm version.
+- ONNX Runtime Web (MIT): the build includes the plain CPU WebAssembly
+  runtime, its MIT license, and the ONNX Runtime third-party notices.
+- TransNetV2: the losslessly packed ONNX asset corresponds to revision
+  e1cfcb717af91e41ffb84b5fd851505682c576ee of elya5/transnetv2 (MIT).
+  That conversion cites the Sn4kehead/TransNetV2 PyTorch weights
+  (Apache-2.0), which cite the original soCzech/TransNetV2 (MIT).
+  The license index includes both license texts and links to each source.

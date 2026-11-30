@@ -357,9 +357,11 @@ export function JobsIndicator({ variant = 'rail' }: JobsIndicatorProps): React.J
                         'mt-0.5 truncate text-[12px]',
                         job.stage === 'error'
                           ? 'text-cut'
-                          : job.stage === 'done'
-                            ? 'text-success'
-                            : 'text-fg-2',
+                          : job.warningCode
+                            ? 'text-warning'
+                            : job.stage === 'done'
+                              ? 'text-success'
+                              : 'text-fg-2',
                       )}
                     >
                       {statusLine}

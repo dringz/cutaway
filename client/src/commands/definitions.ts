@@ -1,3 +1,5 @@
+import { runtimeCapabilities } from '@/lib/runtime';
+import { frameAtTime } from '@shared/analytics';
 import {
   ChevronLeft,
   ChevronRight,
@@ -101,7 +103,7 @@ const rateCommands: Command[] = PLAYBACK_RATES.map((rate) => ({
   },
 }));
 
-export const COMMANDS: readonly Command[] = [
+const allCommands: readonly Command[] = [
   // File
   {
     id: 'file.import',
@@ -213,7 +215,7 @@ export const COMMANDS: readonly Command[] = [
     when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: (ctx) => {
       if (!ctx.analysis) return;
-      const frame = Math.round(ctx.currentTime * ctx.analysis.fps);
+      const frame = frameAtTime(ctx.currentTime, ctx.analysis.fps, ctx.analysis.frameTimesSec);
       useAnalysisStore.getState().toggleCutAtFrame(frame);
     },
   },
@@ -687,7 +689,7 @@ export const COMMANDS: readonly Command[] = [
     when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: (ctx) => {
       if (!ctx.analysis) return;
-      usePlaybackStore.getState().stepFrame(-1, ctx.analysis.fps, ctx.analysis.durationSec);
+      usePlaybackStore.getState().stepFrame(-1, ctx.analysis.fps, ctx.analysis.durationSec, ctx.analysis.frameTimesSec);
     },
   },
   {
@@ -699,7 +701,7 @@ export const COMMANDS: readonly Command[] = [
     when: (ctx) => ctx.activePage === 'workspace' && ctx.analysis !== null,
     run: (ctx) => {
       if (!ctx.analysis) return;
-      usePlaybackStore.getState().stepFrame(1, ctx.analysis.fps, ctx.analysis.durationSec);
+      usePlaybackStore.getState().stepFrame(1, ctx.analysis.fps, ctx.analysis.durationSec, ctx.analysis.frameTimesSec);
     },
   },
   {
@@ -746,6 +748,10 @@ export const COMMANDS: readonly Command[] = [
     },
   },
 ];
+
+export const COMMANDS = runtimeCapabilities.importByPath
+  ? allCommands
+  : allCommands.filter(command => command.id !== 'file.importLocalPath');
 
 export const COMMAND_MAP: ReadonlyMap<string, Command> = new Map(
   COMMANDS.map((cmd) => [cmd.id, cmd]),

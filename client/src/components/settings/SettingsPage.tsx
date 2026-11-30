@@ -1,3 +1,5 @@
+import { isStaticWeb, runtimeCapabilities } from '@/lib/runtime';
+import { OfflineStatus } from '@/components/WebRuntime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -692,7 +694,7 @@ export function SettingsPage(): React.JSX.Element {
   // Fetch health, storage dirs & Electron app version on mount
   React.useEffect(() => {
     void fetchHealth();
-    void fetchStorageDirs();
+    if (runtimeCapabilities.manageStorageDirectories) void fetchStorageDirs();
     if (desktopBridge?.getAppVersion) {
       Promise.resolve(desktopBridge.getAppVersion())
         .then((version) => {
@@ -1512,7 +1514,7 @@ export function SettingsPage(): React.JSX.Element {
       title: t('settings:analysis.runtime.title'),
       description: t('settings:analysis.runtime.description'),
       keywords: t('settings:analysis.runtime.keywords'),
-      render: () => (
+      render: () => isStaticWeb ? <OfflineStatus variant="settings" /> : (
         <div className="divide-y divide-line">
           {/* FFmpeg Row */}
           <div className="flex items-center justify-between gap-4 px-4 py-3.5">
@@ -1975,7 +1977,24 @@ export function SettingsPage(): React.JSX.Element {
             </a>
           </div>
 
-          {/* Card 2: Open Source Components & Third-Party Notices */}
+          {isStaticWeb ? (
+            <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface-2/45">
+              <div className="px-5 py-3">
+                <h3 className="text-[12px] font-semibold tracking-wide text-fg-3">
+                  {t('settings:about.thirdPartyTitle')}
+                </h3>
+              </div>
+              <a
+                href="./licenses/index.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-between gap-3 px-5 py-3 text-left text-[13px] font-medium text-fg-1 transition-colors hover:bg-surface-3/50 cursor-pointer focus-visible:outline-none focus-visible:bg-surface-3/60"
+              >
+                <span>{t('common:web.licenses')}</span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-fg-3" strokeWidth={1.75} />
+              </a>
+            </div>
+          ) :
           <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface-2/45">
             <div className="px-5 py-3">
               <h3 className="text-[12px] font-semibold tracking-wide text-fg-3">
@@ -2030,7 +2049,7 @@ export function SettingsPage(): React.JSX.Element {
             <div className="bg-surface-1/40 px-5 py-2.5 text-[11.5px] leading-relaxed text-fg-3">
               {t('settings:about.thirdPartyNote')}
             </div>
-          </div>
+          </div>}
 
           {/* Card 3: Ceremonial Typographic Attribution & License */}
           <div className="flex flex-col items-center rounded-lg border border-line bg-surface-2/45 px-6 py-7 text-center">
@@ -2050,13 +2069,15 @@ export function SettingsPage(): React.JSX.Element {
     },
   ];
 
+  const availableItems = !runtimeCapabilities.manageStorageDirectories ? settingItems.filter(item => item.id !== 'analysis.storage') : settingItems;
+
   // Search filtering
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const searchTokens = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
   const isSearching = searchTokens.length > 0;
 
   const matchedItems = isSearching
-    ? settingItems.filter((item) =>
+    ? availableItems.filter((item) =>
         matchesSearch(item, t(`settings:categories.${item.category}.label`), searchTokens),
       )
     : [];
@@ -2079,7 +2100,7 @@ export function SettingsPage(): React.JSX.Element {
 
   // Group items for active category view
   const activeCategoryGroups = React.useMemo(() => {
-    const items = settingItems.filter((item) => item.category === activeCategory);
+    const items = availableItems.filter((item) => item.category === activeCategory);
     const groups: Array<{ groupKey?: SettingsGroupKey; items: SettingItemDefinition[] }> = [];
     for (const item of items) {
       const existing = groups.find((g) => g.groupKey === item.groupKey);
@@ -2090,7 +2111,7 @@ export function SettingsPage(): React.JSX.Element {
       }
     }
     return groups;
-  }, [settingItems, activeCategory]);
+  }, [availableItems, activeCategory]);
 
   // Group search results by category
   const searchResultGroups = React.useMemo(() => {

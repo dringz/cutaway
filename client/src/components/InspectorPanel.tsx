@@ -1,3 +1,5 @@
+import { runtimeCapabilities } from '@/lib/runtime';
+import { LocalMediaControls } from '@/components/WebRuntime';
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy, RotateCcw, X } from 'lucide-react';
@@ -555,10 +557,11 @@ export function InspectorPanel(): React.JSX.Element {
                     {analysis.hasAudio ? t('inspector:hasAudio') : t('inspector:noAudio')}
                   </span>
                 </div>
+                {runtimeCapabilities.keepOfflineCopy && <LocalMediaControls id={analysis.id} />}
                 {analysis.videoPath && (
                   <div className="space-y-1 border-t border-line pt-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-fg-3">{t('inspector:sourcePath')}</span>
+                      <span className="text-fg-3">{analysis.sourceType === 'browser-file' ? t('common:web.filename') : t('inspector:sourcePath')}</span>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
